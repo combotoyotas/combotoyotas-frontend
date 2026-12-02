@@ -24,6 +24,7 @@ import {
   mapAbonosApiParaBono,
   type AbonoBonoLine,
 } from '@/utils/boletaBonoFooter'
+import type { VentasCarritoCompletada } from '@/lib/ventasNuevaDraft'
 
 function abonosParaBoletaEnTicket(
   boleta: { id: string; abonos?: AbonoBonoLine[] },
@@ -64,6 +65,9 @@ interface CarritoVentasProps {
   fechaSorteo?: string | null
   onBoletaRemovida: (boletaId: string) => void
   onVentaCompletada: () => void
+  /** Restaurar pantalla final tras volver al módulo (sessionStorage). */
+  restaurarCompletada?: VentasCarritoCompletada | null
+  onVentaFinalizada?: (snapshot: VentasCarritoCompletada) => void
 }
 
 export default function CarritoVentas({ 
@@ -74,7 +78,9 @@ export default function CarritoVentas({
   rifaNombre,
   fechaSorteo,
   onBoletaRemovida,
-  onVentaCompletada
+  onVentaCompletada,
+  restaurarCompletada,
+  onVentaFinalizada,
 }: CarritoVentasProps) {
   const [medioPagoId, setMedioPagoId] = useState<string>('')
   const [notas, setNotas] = useState('')
@@ -94,6 +100,33 @@ export default function CarritoVentas({
   const [lineaVentaId, setLineaVentaId] = useState('')
   const [esVendedor, setEsVendedor] = useState(false)
   const [requiereLinea, setRequiereLinea] = useState(false)
+  const restauracionAplicadaRef = useRef(false)
+
+  const persistirCompletada = useCallback(
+    (tipo: 'COMPLETA' | 'ABONO' | 'RESERVA', ventaResp: Record<string, unknown>) => {
+      if (!onVentaFinalizada) return
+      onVentaFinalizada({
+        ventaResponse: ventaResp,
+        tipoVenta: tipo,
+        medioPagoId,
+        notas,
+        abonosPorBoleta,
+        precioBoleta,
+      })
+    },
+    [onVentaFinalizada, medioPagoId, notas, abonosPorBoleta, precioBoleta]
+  )
+
+  useEffect(() => {
+    if (!restaurarCompletada || restauracionAplicadaRef.current) return
+    restauracionAplicadaRef.current = true
+    setPaso('completado')
+    setVentaResponse(restaurarCompletada.ventaResponse)
+    setTipoVenta(restaurarCompletada.tipoVenta)
+    setMedioPagoId(restaurarCompletada.medioPagoId)
+    setNotas(restaurarCompletada.notas)
+    setAbonosPorBoleta(restaurarCompletada.abonosPorBoleta)
+  }, [restaurarCompletada])
 
   useEffect(() => {
     const user = TokenManager.getUser()
@@ -349,7 +382,7 @@ export default function CarritoVentas({
         })
       })
       
-      // Éxito - se queda en la vista de completado hasta que el usuario pulse un botón
+      persistirCompletada(tipoVenta!, response.data as unknown as Record<string, unknown>)
       setPaso('completado')
     } catch (error: any) {
       console.error('Error procesando venta:', error)
@@ -1168,7 +1201,7 @@ export default function CarritoVentas({
             data.cliente?.direccion ??
             cliente.direccion ??
             null
-          setVentaResponse({
+          const ventaResp = {
             ...data,
             boletas: boletasMerged,
             cliente_direccion: ciudadReserva,
@@ -1181,8 +1214,10 @@ export default function CarritoVentas({
                     direccion: ciudadReserva,
                   }
                 : data.cliente,
-          })
+          }
+          setVentaResponse(ventaResp)
           setTipoVenta('RESERVA')
+          persistirCompletada('RESERVA', ventaResp as Record<string, unknown>)
           setPaso('completado')
           if (typeof window !== 'undefined') {
             window.scrollTo({ top: 0, behavior: 'smooth' })

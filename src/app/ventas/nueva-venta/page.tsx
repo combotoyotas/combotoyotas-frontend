@@ -22,10 +22,12 @@ import {
   consumeVentasPrefillBoletaIds,
   filterBoletasCarritoVigentes,
   isBrowserFullReload,
+  isVentasDraftSavedToday,
   loadVentasAutoPrefillCache,
   loadVentasNuevaDraft,
   saveVentasAutoPrefillCache,
   saveVentasNuevaDraft,
+  type VentasCarritoCompletada,
 } from '@/lib/ventasNuevaDraft'
 import { setModuleLastPath } from '@/lib/moduleLastPath'
 import { isAdminRole, readUserRolFromStorage, shouldPersistModulePath } from '@/lib/moduleSessionCache'
@@ -82,8 +84,11 @@ function VentasPageContent() {
   const [avisoBoleta, setAvisoBoleta] = useState<string | null>(null)
   
   // Estado del flujo de ventas
-  const [pasoActual, setPasoActual] = useState<'seleccionar-rifa' | 'seleccionar-boletas' | 'datos-cliente' | 'resumen'>('seleccionar-rifa')
+  const [pasoActual, setPasoActual] = useState<
+    'seleccionar-rifa' | 'seleccionar-boletas' | 'datos-cliente' | 'resumen' | 'completado'
+  >('seleccionar-rifa')
   const [boletasSeleccionadas, setBoletasSeleccionadas] = useState<BoletaEnCarrito[]>([])
+  const [carritoCompletada, setCarritoCompletada] = useState<VentasCarritoCompletada | null>(null)
   const [mostrarReservas, setMostrarReservas] = useState(false)
   const [prefillDesdeBoleta, setPrefillDesdeBoleta] = useState(false)
   const [cliente, setCliente] = useState<Cliente>({
@@ -216,10 +221,17 @@ function VentasPageContent() {
     }
   }
 
-  // Venta completada
+  const handleVentaFinalizada = (snapshot: VentasCarritoCompletada) => {
+    setCarritoCompletada(snapshot)
+    setBoletasSeleccionadas([])
+    setPasoActual('completado')
+  }
+
+  // Venta completada (usuario pulsa «Nueva venta»)
   const handleVentaCompletada = () => {
     clearVentasAutoPrefillCache()
     clearVentasNuevaDraft()
+    setCarritoCompletada(null)
     // Resetear estado
     setBoletasSeleccionadas([])
     setCliente({
@@ -310,6 +322,27 @@ function VentasPageContent() {
     setCliente(draft.cliente)
     setMostrarReservas(draft.mostrarReservas)
 
+    if (draft.pasoActual === 'completado' && draft.carritoCompletada) {
+      if (isVentasDraftSavedToday(draft.savedAt)) {
+        setCarritoCompletada(draft.carritoCompletada)
+        setPasoActual('completado')
+        setBoletasSeleccionadas([])
+      } else {
+        clearVentasNuevaDraft()
+        setCarritoCompletada(null)
+        setRifaSeleccionada(null)
+        setCliente({
+          nombre: '',
+          telefono: '',
+          email: '',
+          direccion: '',
+          identificacion: '',
+        })
+        setPasoActual('seleccionar-rifa')
+      }
+      return
+    }
+
     if (fullReload) {
       setBoletasSeleccionadas([])
       const paso =
@@ -343,9 +376,10 @@ function VentasPageContent() {
     saveVentasNuevaDraft({
       pasoActual,
       rifaId: rifaSeleccionada?.id ?? null,
-      boletasSeleccionadas,
+      boletasSeleccionadas: pasoActual === 'completado' ? [] : boletasSeleccionadas,
       cliente,
       mostrarReservas,
+      carritoCompletada: pasoActual === 'completado' ? carritoCompletada : null,
     })
     const rol = readUserRolFromStorage()
     if (shouldPersistModulePath('ventas', rol)) {
@@ -358,6 +392,7 @@ function VentasPageContent() {
     boletasSeleccionadas,
     cliente,
     mostrarReservas,
+    carritoCompletada,
   ])
 
   useEffect(() => {
@@ -524,7 +559,9 @@ function VentasPageContent() {
         className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 lg:pb-8 ${
           pasoActual === 'seleccionar-boletas' && boletasSeleccionadas.length > 0
             ? 'pb-[calc(var(--tabbar-h)+var(--sab)+5rem)]'
-            : pasoActual === 'datos-cliente' || pasoActual === 'resumen'
+            : pasoActual === 'datos-cliente' ||
+                pasoActual === 'resumen' ||
+                pasoActual === 'completado'
               ? 'pb-[calc(var(--tabbar-h)+var(--sab)+5rem)]'
               : 'pb-28'
         }`}
@@ -567,7 +604,14 @@ function VentasPageContent() {
                   {i > 0 && <div className="w-4 sm:w-8 h-px bg-slate-300" />}
                   <div
                     className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-medium ${
-                      pasoActual === step.key ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
+                      pasoActual === step.key ||
+                      (pasoActual === 'completado' && step.key === 'resumen')
+                        ? pasoActual === 'completado' && step.key === 'resumen'
+                          ? 'bg-green-600 text-white'
+                          : 'bg-blue-600 text-white'
+                        : pasoActual === 'completado'
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-slate-200 text-slate-600'
                     }`}
                   >
                     <span>{step.n}</span>
@@ -694,33 +738,49 @@ function VentasPageContent() {
             )}
 
             {/* Paso 4: Resumen y Venta */}
-             {pasoActual === 'resumen' && rifaSeleccionada&& (
+            {(pasoActual === 'resumen' || pasoActual === 'completado') && rifaSeleccionada && (
               <div className="space-y-6">
-                <ClienteSeleccionado
-                  cliente={cliente}
-                  onCambiarCliente={() => setPasoActual('datos-cliente')}
-                  onActualizarCliente={(patch) => setCliente((c) => ({ ...c, ...patch }))}
-                />
-                
+                {pasoActual === 'resumen' && (
+                  <ClienteSeleccionado
+                    cliente={cliente}
+                    onCambiarCliente={() => setPasoActual('datos-cliente')}
+                    onActualizarCliente={(patch) => setCliente((c) => ({ ...c, ...patch }))}
+                  />
+                )}
+
                 <CarritoVentas
-                  boletas={boletasSeleccionadas}
+                  boletas={
+                    pasoActual === 'completado'
+                      ? []
+                      : boletasSeleccionadas
+                  }
                   cliente={cliente}
-                  precioBoleta={typeof rifaSeleccionada.precio_boleta === 'number' ? rifaSeleccionada.precio_boleta : parseFloat(rifaSeleccionada.precio_boleta || '0')}
+                  precioBoleta={
+                    pasoActual === 'completado' && carritoCompletada
+                      ? carritoCompletada.precioBoleta
+                      : typeof rifaSeleccionada.precio_boleta === 'number'
+                        ? rifaSeleccionada.precio_boleta
+                        : parseFloat(rifaSeleccionada.precio_boleta || '0')
+                  }
                   rifaId={rifaSeleccionada.id}
                   rifaNombre={rifaSeleccionada.nombre}
                   fechaSorteo={rifaSeleccionada.fecha_sorteo}
                   onBoletaRemovida={handleBoletaRemovida}
                   onVentaCompletada={handleVentaCompletada}
+                  restaurarCompletada={pasoActual === 'completado' ? carritoCompletada : null}
+                  onVentaFinalizada={handleVentaFinalizada}
                 />
-                
-                <div className="flex justify-between">
-                  <button
-                    onClick={volverPasoAnterior}
-                    className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
-                  >
-                    ← Volver
-                  </button>
-                </div>
+
+                {pasoActual === 'resumen' && (
+                  <div className="flex justify-between">
+                    <button
+                      onClick={volverPasoAnterior}
+                      className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50"
+                    >
+                      ← Volver
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

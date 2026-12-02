@@ -81,6 +81,55 @@ export function isExactBoletaNumberMatch(
   return scoreBoletaSearchMatch(numeros, term, fallbackNumero) === 0
 }
 
+/** Distancia mínima numérica al término (para ordenar parecidos). */
+export function scoreBoletaSimilaridad(
+  numeros: number[] | null | undefined,
+  term: string,
+  fallbackNumero?: number | null
+): number {
+  const raw = sanitizeBoletaSearchDigits(term)
+  if (!raw) return Infinity
+  const termNum = Number(raw.replace(/^0+/, '') || '0')
+  const list = normalizeNumeros(numeros, fallbackNumero)
+  if (list.length === 0) return Infinity
+
+  let best = Infinity
+  for (const n of list) {
+    const num = Number(n)
+    const diff = Math.abs(num - termNum)
+    const padded = String(num).padStart(4, '0')
+    const padTerm = raw.padStart(4, '0')
+    let hamming = 0
+    for (let i = 0; i < 4; i++) {
+      if (padded[i] !== padTerm[i]) hamming += 1
+    }
+    const score = diff <= 25 ? diff : hamming <= 1 ? 50 + hamming : Infinity
+    best = Math.min(best, score)
+  }
+  return best
+}
+
+/**
+ * Boleta disponible “parecida” al número buscado (cuando el exacto no está libre).
+ * Usa proximidad numérica (±25) o un dígito distinto en el mismo formato 4 cifras.
+ */
+export function isSimilarBoletaNumberMatch(
+  numeros: number[] | null | undefined,
+  term: string,
+  fallbackNumero?: number | null,
+  maxDiff = 25
+): boolean {
+  const raw = sanitizeBoletaSearchDigits(term)
+  if (!raw || raw.length < 3) return false
+  if (isExactBoletaNumberMatch(numeros, term, fallbackNumero)) return false
+
+  if (raw.length < 4) {
+    return searchMatchesNumeros(numeros, term, fallbackNumero)
+  }
+
+  return scoreBoletaSimilaridad(numeros, term, fallbackNumero) < Infinity
+}
+
 export function normalizeNumeros(
   numeros: number[] | null | undefined,
   fallback?: number | null

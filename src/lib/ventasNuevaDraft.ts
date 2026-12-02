@@ -7,6 +7,17 @@ export type VentasPaso =
   | 'seleccionar-boletas'
   | 'datos-cliente'
   | 'resumen'
+  | 'completado'
+
+/** Estado del carrito tras venta/reserva/abono exitoso (persiste al cambiar de módulo). */
+export interface VentasCarritoCompletada {
+  ventaResponse: Record<string, unknown>
+  tipoVenta: 'COMPLETA' | 'ABONO' | 'RESERVA'
+  medioPagoId: string
+  notas: string
+  abonosPorBoleta: Record<string, number>
+  precioBoleta: number
+}
 
 export interface VentasNuevaDraft {
   pasoActual: VentasPaso
@@ -14,6 +25,7 @@ export interface VentasNuevaDraft {
   boletasSeleccionadas: BoletaEnCarrito[]
   cliente: Cliente
   mostrarReservas: boolean
+  carritoCompletada?: VentasCarritoCompletada | null
   savedAt: number
 }
 
@@ -49,6 +61,17 @@ export function clearVentasNuevaDraft() {
   } catch {
     /* ignore */
   }
+}
+
+/** Venta finalizada en borrador solo aplica el mismo día civil (zona local). */
+export function isVentasDraftSavedToday(savedAt: number): boolean {
+  const d = new Date(savedAt)
+  const now = new Date()
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  )
 }
 
 const PREFILL_IDS_KEY = 'ventas-prefill-boleta-ids-v1'

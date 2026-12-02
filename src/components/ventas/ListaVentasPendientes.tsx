@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import RegistrarAbono from './RegistrarAbono'
 import { ventasApi } from '@/lib/ventasApi'
 import { formatBoletaNumeros } from '@/utils/formatBoletaNumeros'
@@ -28,7 +28,10 @@ interface Props {
   ventaIdDirecta?: string  // Si se pasa, ir directamente a RegistrarAbono sin listar
   boletaDestacada?: number   // Resaltar esta boleta en la lista (búsqueda por #)
   ventaDestacadaId?: string  // Resaltar la venta que contiene la boleta buscada
-  onAbonoFinalizado?: () => void
+  /** Cuando el cliente ya no tiene compras con saldo (tras abonar). */
+  onTodasVentasCompletadas?: () => void
+  /** Tras abrir la venta que venía de búsqueda por boleta (una sola vez). */
+  onVentaDirectaConsumida?: () => void
 }
 
 export default function ListaVentasPendientes({
@@ -36,19 +39,24 @@ export default function ListaVentasPendientes({
   ventaIdDirecta,
   boletaDestacada,
   ventaDestacadaId,
-  onAbonoFinalizado,
+  onTodasVentasCompletadas,
+  onVentaDirectaConsumida,
 }: Props) {
   const [ventas, setVentas] = useState<VentaPendiente[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ventaSeleccionada, setVentaSeleccionada] =
     useState<VentaPendiente | null>(null)
+  const [registrarAbonoKey, setRegistrarAbonoKey] = useState(0)
+  const [avisoTrasAbono, setAvisoTrasAbono] = useState<string | null>(null)
 
-  // Si nos pasan ventaIdDirecta, ir directo a gestionar esa venta
-  const [ventaDirecta, setVentaDirecta] = useState<string | null>(ventaIdDirecta || null)
+  const [ventaDirecta, setVentaDirecta] = useState<string | null>(null)
+  const ventaDirectaConsumidaRef = useRef(false)
 
-  const fetchVentas = async () => {
-    if (!clienteId) return
+  const ventasConSaldo = ventas.filter((v) => (v.saldo_pendiente ?? 0) > 0)
+
+  const fetchVentas = useCallback(async (): Promise<VentaPendiente[]> => {
+    if (!clienteId) return []
 
     try {
       setLoading(true)
@@ -60,34 +68,103 @@ export default function ListaVentasPendientes({
         throw new Error(response.message)
       }
 
-      setVentas(response.data)
+      const data = response.data ?? []
+      setVentas(data)
+      return data
     } catch (err: any) {
       setError(err.message || 'Error cargando ventas')
+      return []
     } finally {
       setLoading(false)
     }
-  }
+  }, [clienteId])
 
   useEffect(() => {
-    if (!ventaDirecta) {
-      fetchVentas()
+    if (ventaIdDirecta && !ventaDirectaConsumidaRef.current) {
+      ventaDirectaConsumidaRef.current = true
+      setVentaDirecta(ventaIdDirecta)
+      onVentaDirectaConsumida?.()
+      void fetchVentas()
+      return
     }
-  }, [clienteId])
+    if (!ventaDirecta) {
+      void fetchVentas()
+    }
+  }, [clienteId, ventaIdDirecta, ventaDirecta, fetchVentas, onVentaDirectaConsumida])
+
+  const continuarTrasAbono = useCallback(
+    async (ventaIdActual: string) => {
+      setAvisoTrasAbono(null)
+      const lista = await fetchVentas()
+      const pendientes = lista.filter((v) => (v.saldo_pendiente ?? 0) > 0)
+
+      if (pendientes.length === 0) {
+        setVentaSeleccionada(null)
+        setVentaDirecta(null)
+        onTodasVentasCompletadas?.()
+        return
+      }
+
+      const misma = pendientes.find((v) => String(v.id) === String(ventaIdActual))
+      if (misma) {
+        setVentaDirecta(null)
+        setVentaSeleccionada(misma)
+        setRegistrarAbonoKey((k) => k + 1)
+        setAvisoTrasAbono('Esta compra aún tiene saldo. Puedes registrar otro abono.')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        return
+      }
+
+      const destacada =
+        ventaDestacadaId != null
+          ? pendientes.find((v) => String(v.id) === String(ventaDestacadaId))
+          : undefined
+      const siguiente = destacada ?? pendientes[0]
+
+      setVentaDirecta(null)
+      setVentaSeleccionada(siguiente)
+      setRegistrarAbonoKey((k) => k + 1)
+      const etiqueta =
+        siguiente.boletas?.[0]?.rifa_nombre ||
+        `compra del ${new Date(siguiente.created_at).toLocaleDateString('es-CO')}`
+      setAvisoTrasAbono(
+        pendientes.length > 1
+          ? `Siguiente compra: ${etiqueta} (${pendientes.length} con saldo).`
+          : `Otra compra con saldo: ${etiqueta}.`
+      )
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    },
+    [fetchVentas, onTodasVentasCompletadas, ventaDestacadaId]
+  )
 
   // Si hay ventaDirecta, ir directo al componente RegistrarAbono
   if (ventaDirecta) {
     return (
-      <RegistrarAbono
-        ventaId={ventaDirecta}
-        onBack={() => {
-          setVentaDirecta(null)
-          fetchVentas()
-        }}
-        onAbonoRegistrado={() => {
-          setVentaDirecta(null)
-          onAbonoFinalizado?.()
-        }}
-      />
+      <>
+        {avisoTrasAbono && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          >
+            {avisoTrasAbono}
+          </div>
+        )}
+        <RegistrarAbono
+          key={`${ventaDirecta}-${registrarAbonoKey}`}
+          ventaId={ventaDirecta}
+          comprasPendientesCount={ventasConSaldo.length}
+          onBack={() => {
+            setVentaDirecta(null)
+            void fetchVentas()
+          }}
+          onAbonoRegistrado={() => void continuarTrasAbono(ventaDirecta)}
+          onVerTodasCompras={() => {
+            setVentaDirecta(null)
+            setVentaSeleccionada(null)
+            void fetchVentas()
+          }}
+        />
+      </>
     )
   }
 
@@ -108,14 +185,14 @@ export default function ListaVentasPendientes({
     )
   }
 
-  if (!ventas.length && !ventaSeleccionada) {
+  if (!ventasConSaldo.length && !ventaSeleccionada) {
     return (
       <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
         <h2 className="text-lg font-semibold text-slate-900 mb-2">
           Ventas Pendientes
         </h2>
         <p className="text-slate-600">
-          Este cliente no tiene ventas pendientes.
+          Este cliente no tiene compras con saldo pendiente.
         </p>
       </div>
     )
@@ -123,14 +200,26 @@ export default function ListaVentasPendientes({
 
   return (
     <div className="space-y-6">
+      {avisoTrasAbono && !ventaSeleccionada && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+        >
+          {avisoTrasAbono}
+        </div>
+      )}
       {!ventaSeleccionada && (
         <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-4">
-            Ventas Pendientes
+          <h2 className="text-lg font-semibold text-slate-900 mb-1">
+            Compras con saldo ({ventasConSaldo.length})
           </h2>
+          <p className="text-sm text-slate-500 mb-4">
+            Elige una compra para abonar. Al terminar un abono pasarás a la siguiente sin volver a
+            buscar al cliente.
+          </p>
 
           <div className="space-y-4">
-            {ventas.map((venta) => {
+            {ventasConSaldo.map((venta) => {
               const esVentaDestacada = ventaDestacadaId != null && String(venta.id) === ventaDestacadaId
               return (
               <div
@@ -219,17 +308,34 @@ export default function ListaVentasPendientes({
       )}
 
       {ventaSeleccionada && (
-        <RegistrarAbono
-          ventaId={ventaSeleccionada.id.toString()}
-          onBack={() => {
-            setVentaSeleccionada(null)
-            fetchVentas()
-          }}
-          onAbonoRegistrado={() => {
-            setVentaSeleccionada(null)
-            onAbonoFinalizado?.()
-          }}
-        />
+        <>
+          {avisoTrasAbono && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+            >
+              {avisoTrasAbono}
+            </div>
+          )}
+          <RegistrarAbono
+            key={`${ventaSeleccionada.id}-${registrarAbonoKey}`}
+            ventaId={ventaSeleccionada.id.toString()}
+            comprasPendientesCount={ventasConSaldo.length}
+            onBack={() => {
+              setVentaSeleccionada(null)
+              setAvisoTrasAbono(null)
+              void fetchVentas()
+            }}
+            onAbonoRegistrado={() =>
+              void continuarTrasAbono(String(ventaSeleccionada.id))
+            }
+            onVerTodasCompras={() => {
+              setVentaSeleccionada(null)
+              setAvisoTrasAbono(null)
+              void fetchVentas()
+            }}
+          />
+        </>
       )}
     </div>
   )

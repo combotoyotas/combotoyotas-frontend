@@ -3,7 +3,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ventasApi } from '@/lib/ventasApi'
 import { BoletaDisponible, BoletaEnCarrito, BoletaBloqueada } from '@/types/ventas'
-import { formatBoletaNumeros, searchMatchesNumeros, normalizeNumeros, getPrincipalGift, sanitizeBoletaSearchDigits, scoreBoletaSearchMatch, isExactBoletaNumberMatch } from '@/utils/formatBoletaNumeros'
+import {
+  formatBoletaNumeros,
+  searchMatchesNumeros,
+  normalizeNumeros,
+  getPrincipalGift,
+  sanitizeBoletaSearchDigits,
+  scoreBoletaSearchMatch,
+  scoreBoletaSimilaridad,
+  isExactBoletaNumberMatch,
+  isSimilarBoletaNumberMatch,
+} from '@/utils/formatBoletaNumeros'
 import PrincipalGiftLabel from '@/components/ventas/PrincipalGiftLabel'
 
 
@@ -363,9 +373,13 @@ export default function SelectorBoletas({
     const term = sanitizeBoletaSearchDigits(busqueda)
     if (!term) return boletasDisponibles || []
 
-    const matched = (boletasDisponibles || []).filter((boleta) =>
-      searchMatchesNumeros((boleta as any).numeros, term, boleta.numero)
-    )
+    const matched = (boletasDisponibles || []).filter((boleta) => {
+      const nums = (boleta as any).numeros
+      return (
+        searchMatchesNumeros(nums, term, boleta.numero) ||
+        isSimilarBoletaNumberMatch(nums, term, boleta.numero)
+      )
+    })
 
     const exactInList = matched.some((boleta) =>
       isExactBoletaNumberMatch((boleta as any).numeros, term, boleta.numero)
@@ -379,8 +393,12 @@ export default function SelectorBoletas({
       : matched
 
     return [...list].sort((a, b) => {
-      const scoreA = scoreBoletaSearchMatch((a as any).numeros, term, a.numero)
-      const scoreB = scoreBoletaSearchMatch((b as any).numeros, term, b.numero)
+      const scoreA = exactInList
+        ? scoreBoletaSearchMatch((a as any).numeros, term, a.numero)
+        : scoreBoletaSimilaridad((a as any).numeros, term, a.numero)
+      const scoreB = exactInList
+        ? scoreBoletaSearchMatch((b as any).numeros, term, b.numero)
+        : scoreBoletaSimilaridad((b as any).numeros, term, b.numero)
       if (scoreA !== scoreB) return scoreA - scoreB
       return a.numero - b.numero
     })

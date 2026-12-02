@@ -21,8 +21,12 @@ import { buildClienteInfoForTicket } from '@/lib/boletaClienteInfo'
 
 interface Props {
   ventaId: string
+  /** Compras del mismo cliente que aún tienen saldo (para copy en éxito). */
+  comprasPendientesCount?: number
   onBack: () => void
   onAbonoRegistrado: () => void
+  /** Volver a la lista de compras sin perder el cliente. */
+  onVerTodasCompras?: () => void
 }
 
 type ExitoReciente = { tipo: 'abono' | 'pago_total'; monto: number; boletaNumeros?: number[] } | null
@@ -196,7 +200,13 @@ function estadoBoletaTicket(b: BoletaVenta): string {
   return b.estado
 }
 
-export default function RegistrarAbono({ ventaId, onBack, onAbonoRegistrado }: Props) {
+export default function RegistrarAbono({
+  ventaId,
+  comprasPendientesCount,
+  onBack,
+  onAbonoRegistrado,
+  onVerTodasCompras,
+}: Props) {
   const [venta, setVenta] = useState<VentaNormalizada | null>(null)
   const [loading, setLoading] = useState(true)
   const [accion, setAccion] = useState<AccionGestionar>(null)
@@ -685,12 +695,33 @@ export default function RegistrarAbono({ ventaId, onBack, onAbonoRegistrado }: P
                 Abrir WhatsApp del cliente
               </a>
             )}
+            {onVerTodasCompras && (comprasPendientesCount ?? 0) > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setExitoReciente(null)
+                  setReciboData(null)
+                  setMostrarReciboModal(false)
+                  setBoletasDescargaIds([])
+                  onVerTodasCompras()
+                }}
+                className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+              >
+                Ver todas las compras
+              </button>
+            )}
             <button
               type="button"
               onClick={cerrarExitoYVolver}
-              className="px-6 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
             >
-              Continuar
+              {(comprasPendientesCount ?? 0) > 1
+                ? venta.saldo_pendiente > 0
+                  ? 'Seguir en esta compra'
+                  : 'Siguiente compra'
+                : venta.saldo_pendiente > 0
+                  ? 'Registrar otro abono'
+                  : 'Continuar'}
             </button>
           </div>
         </div>

@@ -385,12 +385,14 @@ function GestionarAbonosPage() {
             <ListaVentasPendientes
               clienteId={clienteActivo.id}
               ventaIdDirecta={
-                // Tras buscar por boleta, abrir directo esa venta (evita lista vacía / un clic menos)
                 clienteDeBoleta && ventaConBoletaId ? ventaConBoletaId : undefined
               }
               boletaDestacada={boletaBuscadaNum ?? undefined}
               ventaDestacadaId={ventaConBoletaId ?? undefined}
-              onAbonoFinalizado={resetBusqueda}
+              onVentaDirectaConsumida={() => setVentaConBoletaId(null)}
+              onTodasVentasCompletadas={() => {
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
             />
           </div>
         )}
