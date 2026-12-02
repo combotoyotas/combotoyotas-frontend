@@ -46,6 +46,7 @@ type Props = {
   /** En móvil: bottom sheet; en desktop: popover anclado */
   mode?: 'sheet' | 'popover'
   anchorEl?: HTMLElement | null
+  userRole?: string | null
 }
 
 function buildWhatsAppAction(
@@ -248,7 +249,15 @@ function InfoRow({ label, value, alwaysShow = false }: { label: string; value: s
   )
 }
 
-function BoletaMenuContexto({ open, boleta }: { open: boolean; boleta: Boleta }) {
+function BoletaMenuContexto({
+  open,
+  boleta,
+  userRole,
+}: {
+  open: boolean
+  boleta: Boleta
+  userRole?: string | null
+}) {
   const [detail, setDetail] = useState<BoletaDetail | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -280,6 +289,17 @@ function BoletaMenuContexto({ open, boleta }: { open: boolean; boleta: Boleta })
   const fin = detail?.boleta_financiero
   const tieneCliente = Boolean(cliente?.nombre || cliente?.telefono || cliente?.identificacion)
   const muestraFin = tieneCliente && estadoRaw !== 'DISPONIBLE'
+  const rol = String(userRole || '').toUpperCase()
+  const lineaVenta = detail?.linea_venta_nombre?.trim() || null
+  const inventario =
+    detail?.inventario_info ?? boleta.inventario_info ?? null
+  const ventaVendedor = detail?.venta_vendedor_info ?? null
+  const muestraLinea =
+    Boolean(lineaVenta) &&
+    (rol === 'VENDEDOR' || rol === 'ADMIN' || rol === 'SUPER_ADMIN')
+  const muestraInventarioVendedor =
+    rol === 'SUPER_ADMIN' &&
+    Boolean(inventario?.nombre)
 
   if (loading) {
     return (
@@ -312,6 +332,34 @@ function BoletaMenuContexto({ open, boleta }: { open: boolean; boleta: Boleta })
         </div>
       ) : (
         <p className="text-sm text-slate-600">Sin cliente asignado en esta boleta.</p>
+      )}
+
+      {(muestraLinea || muestraInventarioVendedor || (rol === 'SUPER_ADMIN' && ventaVendedor?.nombre)) && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">
+            Venta / asignación
+          </p>
+          {muestraLinea && (
+            <InfoRow label="Línea de venta" value={lineaVenta!} alwaysShow />
+          )}
+          {muestraInventarioVendedor && (
+            <InfoRow
+              label="Inventario vendedor"
+              value={inventario!.nombre}
+              alwaysShow
+            />
+          )}
+          {rol === 'SUPER_ADMIN' && inventario?.nombre && ventaVendedor?.nombre &&
+            ventaVendedor.nombre !== inventario.nombre && (
+            <InfoRow label="Venta registrada por" value={ventaVendedor.nombre} />
+          )}
+          {rol === 'SUPER_ADMIN' && !inventario?.nombre && ventaVendedor?.nombre && (
+            <InfoRow label="Venta registrada por" value={ventaVendedor.nombre} alwaysShow />
+          )}
+          {rol === 'SUPER_ADMIN' && !inventario?.nombre && !ventaVendedor?.nombre && estadoRaw !== 'DISPONIBLE' && (
+            <p className="text-xs text-slate-500">Pool oficina (sin vendedor en inventario).</p>
+          )}
+        </div>
       )}
 
       {muestraFin && (
@@ -404,6 +452,7 @@ export default function BoletaOpcionesMenu({
   onIrAAbonar,
   mode = 'sheet',
   anchorEl = null,
+  userRole = null,
 }: Props) {
   const titleId = useId()
   const sheetRef = useRef<HTMLDivElement>(null)
@@ -476,7 +525,7 @@ export default function BoletaOpcionesMenu({
             </span>
           </div>
           <div className="overflow-y-auto overscroll-contain flex-1 min-h-0">
-            <BoletaMenuContexto open={open} boleta={boleta} />
+            <BoletaMenuContexto open={open} boleta={boleta} userRole={userRole} />
             <MenuList titleId={titleId} boleta={boleta} actions={actions} onClose={onClose} />
           </div>
         </div>
@@ -516,7 +565,7 @@ export default function BoletaOpcionesMenu({
           </span>
         </div>
         <div className="overflow-y-auto overscroll-contain max-h-[min(50vh,360px)]">
-          <BoletaMenuContexto open={open} boleta={boleta} />
+          <BoletaMenuContexto open={open} boleta={boleta} userRole={userRole} />
           <MenuList titleId={titleId} boleta={boleta} actions={actions} onClose={onClose} />
         </div>
       </div>

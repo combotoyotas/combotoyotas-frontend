@@ -77,6 +77,10 @@ export interface BoletaDetail {
   nota?: string | null
   cliente_info?: ClienteInfo | null
   vendedor_info?: VendedorInfo | null
+  /** Vendedor/admin que registró la venta (desde `ventas.vendedor_id`). */
+  venta_vendedor_info?: (VendedorInfo & { rol?: string }) | null
+  linea_venta_nombre?: string | null
+  inventario_info?: InventarioInfo | null
   venta_info?: {
     id: string
     fecha_venta: string

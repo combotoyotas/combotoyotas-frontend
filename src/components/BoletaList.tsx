@@ -1374,6 +1374,7 @@ export default function BoletaList({
           onIrAAbonar={(href) => router.push(href)}
           mode={isDesktop ? 'popover' : 'sheet'}
           anchorEl={menuAnchorEl}
+          userRole={userRole}
         />
       )}
 
