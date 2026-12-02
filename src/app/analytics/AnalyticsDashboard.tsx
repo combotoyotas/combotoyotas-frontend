@@ -22,7 +22,7 @@ type Vendedor = {
 type Scope = 'global' | 'mis-ventas';
 
 export type PersonFilter = {
-  tipo: 'TODOS' | 'ADMINS' | 'ADMIN' | 'VENDEDOR';
+  tipo: 'TODOS' | 'OFICINA' | 'ADMINS' | 'ADMIN' | 'VENDEDOR';
   vendedorId: string | null;
 };
 
@@ -56,6 +56,7 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
 
   const extraFilters = (() => {
     if (!esSuperAdmin || scope !== 'global') return {};
+    if (personFilter.tipo === 'OFICINA') return { filtroCanal: 'oficina' };
     if (personFilter.tipo === 'ADMINS') return { filtroRol: 'ADMINS' };
     if (personFilter.tipo === 'ADMIN' && personFilter.vendedorId) {
       return { vendedorId: personFilter.vendedorId };
@@ -65,6 +66,9 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
     }
     return {};
   })();
+
+  const vistaOficinaUnificada =
+    esSuperAdmin && scope === 'global' && personFilter.tipo === 'OFICINA';
 
   const mostrarLineasVenta =
     scope === 'mis-ventas' ||
@@ -261,6 +265,7 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
               scope={scope}
               extraFilters={extraFilters}
               showCanalDesglose={esSuperAdmin && scope === 'global' && personFilter.tipo === 'TODOS'}
+              vistaOficinaUnificada={vistaOficinaUnificada}
             />
             {mostrarLineasVenta && (
               <LineasVentaReport
@@ -274,7 +279,8 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
                 <MethodsChart
                   methods={data.metodos_pago}
                   methodsVendedores={data.metodos_pago_vendedores}
-                  separados={!!data.metodos_pago_separados}
+                  separados={!!data.metodos_pago_separados && !vistaOficinaUnificada}
+                  soloOficina={vistaOficinaUnificada}
                   vendedoresLiquidaciones={data.finanzas?.vendedores_entregado}
                   serieDiaria={data.serie_diaria}
                   fechaInicio={fechaInicio}

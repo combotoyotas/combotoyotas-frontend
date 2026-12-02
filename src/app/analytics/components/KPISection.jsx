@@ -100,7 +100,15 @@ function KPICard({ title, value, belowValue, subtitle, icon, color, expanded, on
   );
 }
 
-export default function KPISection({ data, fechaInicio, fechaFin, scope = 'global', extraFilters = {}, showCanalDesglose = false }) {
+export default function KPISection({
+  data,
+  fechaInicio,
+  fechaFin,
+  scope = 'global',
+  extraFilters = {},
+  showCanalDesglose = false,
+  vistaOficinaUnificada = false,
+}) {
   const { finanzas, resumen_boletas, rifa, boletas_periodo, ventas_periodo, filtro_aplicado, desglose_canal } = data;
   const dc = showCanalDesglose ? desglose_canal : null;
   const [expandedCard, setExpandedCard] = useState(null);
@@ -150,7 +158,7 @@ export default function KPISection({ data, fechaInicio, fechaFin, scope = 'globa
   const toggle = (id) => setExpandedCard(prev => prev === id ? null : id);
 
   const canalBoletasInline = (key) => {
-    if (!dc?.boletas) return null;
+    if (!dc?.boletas || vistaOficinaUnificada) return null;
     const b = dc.boletas;
     return (
       <CanalDesgloseInline
@@ -163,7 +171,7 @@ export default function KPISection({ data, fechaInicio, fechaFin, scope = 'globa
     );
   };
 
-  const canalVentasInline = dc?.ventas ? (
+  const canalVentasInline = dc?.ventas && !vistaOficinaUnificada ? (
     <CanalDesgloseInline
       pagina={dc.ventas.pagina}
       panel={dc.ventas.panel}
@@ -212,6 +220,11 @@ export default function KPISection({ data, fechaInicio, fechaFin, scope = 'globa
         {hayFiltro && (
           <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 font-medium">
             Filtrado
+          </span>
+        )}
+        {vistaOficinaUnificada && (
+          <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 font-medium">
+            Solo oficina
           </span>
         )}
         {precioBoleta > 0 && (
@@ -273,6 +286,25 @@ export default function KPISection({ data, fechaInicio, fechaFin, scope = 'globa
               onToggle={() => toggle('recaudo-global')}
             />
           </>
+        ) : vistaOficinaUnificada ? (
+          <KPICard
+            title="Recaudo oficina"
+            value={fmt(recaudoReal)}
+            belowValue={
+              <p className="text-[10px] sm:text-xs text-emerald-700/80 mt-0.5">
+                Panel, superadmin y página web — unificado (sin desglose Pág. / Panel ni vendedores).
+              </p>
+            }
+            subtitle={
+              hayFiltro
+                ? `Histórico oficina: ${fmt(recaudoTotal)}`
+                : 'Abonos confirmados en canal oficina'
+            }
+            icon="🏢"
+            color="green"
+            expanded={expandedCard === 'recaudo-oficina'}
+            onToggle={() => toggle('recaudo-oficina')}
+          />
         ) : (
           <KPICard
             title={scope === 'global' && !filtro_aplicado ? 'Recaudo directo' : 'Recaudo Real'}
@@ -284,7 +316,7 @@ export default function KPISection({ data, fechaInicio, fechaFin, scope = 'globa
             onToggle={() => toggle('recaudo')}
           />
         )}
-        {scope === 'global' && !showCanalDesglose && (finanzas.vendedores_entregado || finanzas.recaudo_vendedores_liquidaciones || 0) > 0 && (
+        {scope === 'global' && !showCanalDesglose && !vistaOficinaUnificada && (finanzas.vendedores_entregado || finanzas.recaudo_vendedores_liquidaciones || 0) > 0 && (
           <KPICard
             title="Ingreso vendedores"
             value={fmt(finanzas.vendedores_entregado ?? finanzas.recaudo_vendedores_liquidaciones ?? 0)}

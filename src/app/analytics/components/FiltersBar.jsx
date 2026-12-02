@@ -228,6 +228,7 @@ export default function FiltersBar({
           <div className="flex gap-1 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-thin">
             {[
               { tipo: 'TODOS', label: 'Todos' },
+              { tipo: 'OFICINA', label: 'Oficina' },
               { tipo: 'ADMINS', label: 'Todos admins' },
               { tipo: 'ADMIN', label: 'Un admin' },
               { tipo: 'VENDEDOR', label: 'Vendedor' },
@@ -326,7 +327,9 @@ export default function FiltersBar({
 
           {personFilter.tipo !== 'TODOS' && (
             <p className="text-xs text-slate-400 leading-relaxed">
-              {personFilter.tipo === 'ADMINS'
+              {personFilter.tipo === 'OFICINA'
+                ? 'Solo canal oficina: panel (admin y superadmin), página web y abonos registrados allí — todo en un solo recaudo, sin vendedores.'
+                : personFilter.tipo === 'ADMINS'
                 ? 'Ventas de todos los administradores.'
                 : personFilter.tipo === 'ADMIN'
                   ? personFilter.vendedorId

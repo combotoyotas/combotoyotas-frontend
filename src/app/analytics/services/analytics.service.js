@@ -28,6 +28,7 @@ export const getReporteRifa = async (
   if (scope === 'global') {
     if (extraFilters.vendedorId) params.vendedorId = extraFilters.vendedorId;
     if (extraFilters.filtroRol) params.filtroRol = extraFilters.filtroRol;
+    if (extraFilters.filtroCanal) params.filtroCanal = extraFilters.filtroCanal;
   }
 
   const token = localStorage.getItem('token');
@@ -68,6 +69,7 @@ export const getVentasGeneral = async (
   if (scope === 'global') {
     if (extraFilters.vendedorId) params.vendedorId = extraFilters.vendedorId;
     if (extraFilters.filtroRol) params.filtroRol = extraFilters.filtroRol;
+    if (extraFilters.filtroCanal) params.filtroCanal = extraFilters.filtroCanal;
   }
 
   const token = localStorage.getItem('token');

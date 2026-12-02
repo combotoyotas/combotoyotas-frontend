@@ -85,6 +85,7 @@ export default function MethodsChart({
   methods,
   methodsVendedores,
   separados = false,
+  soloOficina = false,
   vendedoresLiquidaciones,
   serieDiaria,
   fechaInicio,
@@ -145,7 +146,11 @@ export default function MethodsChart({
         <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-semibold text-slate-900">Métodos de Pago</h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
-            {separados ? 'Recaudo oficina (panel + web · registrado por admin)' : periodoLabel}
+            {soloOficina
+              ? 'Canal oficina unificado (panel, web y superadmin)'
+              : separados
+                ? 'Recaudo oficina (panel + web · registrado por admin)'
+                : periodoLabel}
             {hayFiltro && <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 font-medium">Filtrado</span>}
           </p>
           {separados && (

@@ -500,7 +500,17 @@ export default function VentasGeneralModal({
     if (!isOpen || !rifaId) return;
     fetchVentas();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, rifaId, fechaInicio, fechaFin, page, scope, extraFilters.vendedorId, extraFilters.filtroRol]);
+  }, [
+    isOpen,
+    rifaId,
+    fechaInicio,
+    fechaFin,
+    page,
+    scope,
+    extraFilters.vendedorId,
+    extraFilters.filtroRol,
+    extraFilters.filtroCanal,
+  ]);
 
   const fetchVentas = async () => {
     setLoading(true);
