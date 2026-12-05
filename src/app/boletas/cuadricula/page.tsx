@@ -21,13 +21,10 @@ export default function BoletasCuadriculaPage() {
   const [rifas, setRifas] = useState<Rifa[]>([])
   const [selectedRifa, setSelectedRifa] = useState('')
   const [boletas, setBoletas] = useState<CuadriculaBoleta[]>([])
-  const [alcance, setAlcance] = useState<'pool_libre' | 'inventario_vendedor' | 'todas'>('todas')
-  const [rifaNombre, setRifaNombre] = useState<string | undefined>()
   const [loading, setLoading] = useState(true)
   const [loadingGrid, setLoadingGrid] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<string | null>(null)
-  const [userName, setUserName] = useState<string | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
   const [offlineMode, setOfflineMode] = useState(false)
   const [offlineSavedAt, setOfflineSavedAt] = useState<number | null>(null)
@@ -47,7 +44,6 @@ export default function BoletasCuadriculaPage() {
         return
       }
       setUserRole(rol)
-      setUserName(user.nombre || null)
       setUserId(user.id ? String(user.id) : null)
       loadRifas()
     } catch {
@@ -55,9 +51,18 @@ export default function BoletasCuadriculaPage() {
     }
   }, [router])
 
+  const rifaVigenteId = (list: Rifa[]) => {
+    if (!list.length) return ''
+    const activa = list.find((r) => r.estado === 'ACTIVA')
+    return activa?.id ?? list[0].id
+  }
+
   useEffect(() => {
-    if (rifas.length > 0 && !selectedRifa) {
-      setSelectedRifa(rifas[0].id)
+    if (rifas.length > 0) {
+      const id = rifaVigenteId(rifas)
+      if (id && id !== selectedRifa) {
+        setSelectedRifa(id)
+      }
     }
   }, [rifas, selectedRifa])
 
@@ -114,17 +119,12 @@ export default function BoletasCuadriculaPage() {
       setLoadingGrid(true)
       const response = await boletaApi.getBoletasCuadricula(rifaId)
       setBoletas(response.data.boletas)
-      setAlcance(response.data.alcance)
-      const nombre =
-        response.data.rifa?.nombre || rifas.find((r) => r.id === rifaId)?.nombre
-      setRifaNombre(nombre)
       setError(null)
       const vendorId = getVendorUserIdFromStorage()
       if (vendorId) {
         await saveVendorCuadriculaOffline(vendorId, rifaId, {
           boletas: response.data.boletas,
           alcance: response.data.alcance,
-          rifaNombre: nombre,
         })
         if (!offlineMode) setOfflineSavedAt(Date.now())
       }
@@ -135,8 +135,6 @@ export default function BoletasCuadriculaPage() {
         const cached = await loadVendorCuadriculaOffline(vendorId, rifaId)
         if (cached?.data) {
           setBoletas(cached.data.boletas)
-          setAlcance(cached.data.alcance)
-          setRifaNombre(cached.data.rifaNombre)
           setOfflineMode(true)
           setOfflineSavedAt(cached.savedAt)
           setError(null)
@@ -200,38 +198,6 @@ export default function BoletasCuadriculaPage() {
             />
           </div>
         )}
-        <div className="shrink-0 flex items-center gap-1.5 mb-0.5">
-          <button
-            type="button"
-            onClick={() => router.push('/boletas')}
-            className="text-xs text-violet-700 font-semibold py-1 shrink-0 lg:hidden"
-          >
-            ← Boletas
-          </button>
-          <select
-            id="rifa-cuadricula"
-            aria-label="Proyecto"
-            value={selectedRifa}
-            onChange={(e) => setSelectedRifa(e.target.value)}
-            disabled={loading || rifas.length === 0}
-            className="flex-1 min-w-0 py-1.5 px-2 border border-slate-300 rounded-lg text-slate-900 bg-white focus:ring-2 focus:ring-violet-500 outline-none text-xs font-medium"
-          >
-            {rifas.length === 0 && <option value="">Sin proyectos</option>}
-            {rifas.map((rifa) => (
-              <option key={rifa.id} value={rifa.id}>
-                {rifa.nombre}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => router.push('/boletas/ver')}
-            className="text-xs text-slate-600 py-1 shrink-0 lg:hidden"
-          >
-            Lista
-          </button>
-        </div>
-
         {error && (
           <div className="shrink-0 mb-1 bg-red-50 border border-red-200 text-red-700 text-xs p-2 rounded-lg">
             {error}
@@ -241,9 +207,6 @@ export default function BoletasCuadriculaPage() {
         <div className="flex-1 min-h-0 flex flex-col bg-white rounded-md lg:rounded-xl border border-slate-200 p-0.5 sm:p-1.5 shadow-sm overflow-hidden">
           <BoletaCuadricula
             boletas={boletas}
-            rifaNombre={rifaNombre}
-            alcance={alcance}
-            vendedorNombre={userRole === 'VENDEDOR' ? userName : null}
             loading={loading || loadingGrid}
             readOnly={isVendedor && offlineMode}
           />

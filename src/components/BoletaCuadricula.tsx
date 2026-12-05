@@ -2,7 +2,6 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import InventarioCuadriculaEncabezado from '@/components/InventarioCuadriculaEncabezado'
 
 export type CuadriculaBoleta = {
   id: string
@@ -16,11 +15,24 @@ export type CuadriculaBoleta = {
 
 type Alcance = 'pool_libre' | 'inventario_vendedor' | 'todas'
 
+export type CuadriculaFiltroEstado =
+  | 'TODAS'
+  | 'DISPONIBLE'
+  | 'RESERVADA'
+  | 'ABONADA'
+  | 'ANULADA'
+
+const FILTROS_CUADRICULA: { id: CuadriculaFiltroEstado; label: string }[] = [
+  { id: 'TODAS', label: 'Todas' },
+  { id: 'DISPONIBLE', label: 'Disponibles' },
+  { id: 'RESERVADA', label: 'Reservadas' },
+  { id: 'ABONADA', label: 'Abonadas' },
+  { id: 'ANULADA', label: 'Canceladas' },
+]
+
 interface BoletaCuadriculaProps {
   boletas: CuadriculaBoleta[]
-  rifaNombre?: string
   alcance?: Alcance
-  vendedorNombre?: string | null
   loading?: boolean
   /** Sin ir al detalle (modo offline vendedor). */
   readOnly?: boolean
@@ -54,6 +66,12 @@ function formatNumero(n: number) {
   return String(n).padStart(4, '0')
 }
 
+function matchesFiltroEstado(boleta: CuadriculaBoleta, filtro: CuadriculaFiltroEstado): boolean {
+  if (filtro === 'TODAS') return true
+  const est = String(boleta.estado || '').toUpperCase()
+  return est === filtro
+}
+
 function isComprable(boleta: CuadriculaBoleta): boolean {
   if (typeof boleta.comprable === 'boolean') {
     return boleta.comprable
@@ -73,26 +91,29 @@ const cellBase =
 
 export default function BoletaCuadricula({
   boletas,
-  rifaNombre,
-  alcance,
-  vendedorNombre,
   loading,
   readOnly = false,
 }: BoletaCuadriculaProps) {
   const router = useRouter()
 
   const [sheetIndex, setSheetIndex] = useState(0)
+  const [filtroEstado, setFiltroEstado] = useState<CuadriculaFiltroEstado>('TODAS')
+
+  const filtradas = useMemo(
+    () => boletas.filter((b) => matchesFiltroEstado(b, filtroEstado)),
+    [boletas, filtroEstado]
+  )
 
   const sorted = useMemo(
-    () => [...boletas].sort((a, b) => a.numero_principal - b.numero_principal),
-    [boletas]
+    () => [...filtradas].sort((a, b) => a.numero_principal - b.numero_principal),
+    [filtradas]
   )
 
   const sheets = useMemo(() => chunkSheet(sorted, CELLS_PER_SHEET), [sorted])
 
   useEffect(() => {
     setSheetIndex(0)
-  }, [boletas])
+  }, [boletas, filtroEstado])
 
   const safeSheetIndex = Math.min(sheetIndex, Math.max(0, sheets.length - 1))
   const sheetBoletas = sheets[safeSheetIndex] || []
@@ -126,7 +147,31 @@ export default function BoletaCuadricula({
 
   return (
     <div className="flex flex-col flex-1 h-full min-h-0 overflow-hidden">
-      <InventarioCuadriculaEncabezado rifaNombre={rifaNombre} vendedorNombre={vendedorNombre} />
+      <div
+        className="shrink-0 flex gap-1 overflow-x-auto overscroll-x-contain px-0.5 py-1 border-b border-slate-200 bg-white scrollbar-thin"
+        role="tablist"
+        aria-label="Filtrar por estado"
+      >
+        {FILTROS_CUADRICULA.map((f) => {
+          const active = filtroEstado === f.id
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setFiltroEstado(f.id)}
+              className={`shrink-0 min-h-9 px-2.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
+                active
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 active:bg-slate-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          )
+        })}
+      </div>
 
       <div className="shrink-0 flex items-center justify-between gap-1 px-1 py-0.5 text-[8px] sm:text-[9px] text-slate-500 border-b border-slate-100 bg-slate-50/80">
         <span className="shrink-0 tabular-nums text-slate-600">
