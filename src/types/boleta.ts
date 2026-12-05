@@ -36,6 +36,10 @@ export interface Boleta {
   reserva_token?: string | null
   imagen_url?: string | null
   nota?: string | null
+  linea_venta_id?: string | null
+  linea_venta_nombre?: string | null
+  /** Si el cliente ya recibió recordatorio (cualquier boleta del mismo cliente cuenta). */
+  cliente_recordado?: boolean
 }
 
 export interface AbonoHistorial {

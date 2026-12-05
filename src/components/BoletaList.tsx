@@ -39,6 +39,7 @@ import { buildClienteInfoForTicket } from '@/lib/boletaClienteInfo'
 import { computeBonoTicketFlags, mapAbonosApiParaBono } from '@/utils/boletaBonoFooter'
 import { boletaEstaBloqueadaSinCliente, getBoletaEstadoMenuInfo } from '@/utils/boletaEstadoMenu'
 import { ventasPublicasApi } from '@/lib/ventasPublicasApi'
+import { ajustesApi, type LineaVentaItem } from '@/lib/ajustesApi'
 import BoletaOpcionesMenu from '@/components/boletas/BoletaOpcionesMenu'
 import BoletaFiltroStatCard from '@/components/boletas/BoletaFiltroStatCard'
 import {
@@ -58,6 +59,12 @@ interface BoletaListProps {
 }
 
 /** DISPONIBLE en BD pero con venta_id = dato inconsistente; no se puede volver a vender. */
+function boletaAplicaRecordatorioVisible(boleta: Boleta): boolean {
+  const estado = boleta.estado?.toString().trim().toUpperCase() || ''
+  if (!boleta.cliente_info?.id && !boleta.tiene_cliente) return false
+  return estado === 'RESERVADA' || estado === 'ABONADA'
+}
+
 function boletaDisponibleParaVenta(boleta: Boleta): boolean {
   const estadoRaw = boleta.estado?.toString().trim().toUpperCase() || ''
   if (estadoRaw !== 'DISPONIBLE') return false
@@ -95,6 +102,8 @@ export default function BoletaList({
   const [consultaExternaLoading, setConsultaExternaLoading] = useState(false)
   const [consultaExternaNotFound, setConsultaExternaNotFound] = useState(false)
   const [desbloqueandoId, setDesbloqueandoId] = useState<string | null>(null)
+  const [lineasRegistradas, setLineasRegistradas] = useState<LineaVentaItem[]>([])
+  const [filtroLineaId, setFiltroLineaId] = useState<string | 'TODAS'>('TODAS')
   const router = useRouter()
   const esDoble = Boolean(rifaInfo?.doble_oportunidad)
 
@@ -106,6 +115,21 @@ export default function BoletaList({
       setUserRole(String(user.rol || '').toUpperCase())
     } catch {
       setUserRole(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancel = false
+    ajustesApi
+      .lineasParaVentas()
+      .then((rows) => {
+        if (!cancel) setLineasRegistradas(rows || [])
+      })
+      .catch(() => {
+        if (!cancel) setLineasRegistradas([])
+      })
+    return () => {
+      cancel = true
     }
   }, [])
 
@@ -235,9 +259,72 @@ export default function BoletaList({
     )
   }, [boletas])
 
+  const lineasVentaOpciones = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const l of lineasRegistradas) {
+      if (l.id && l.nombre) map.set(String(l.id), l.nombre)
+    }
+    for (const b of boletas) {
+      if (b.linea_venta_id && b.linea_venta_nombre) {
+        map.set(String(b.linea_venta_id), b.linea_venta_nombre)
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  }, [lineasRegistradas, boletas])
+
+  const conteoPorLinea = useMemo(() => {
+    const c: Record<string, number> = { TODAS: boletas.length }
+    for (const b of boletas) {
+      if (b.linea_venta_id) {
+        const k = String(b.linea_venta_id)
+        c[k] = (c[k] || 0) + 1
+      }
+    }
+    return c
+  }, [boletas])
+
+  const clientesConRecordatorio = useMemo(() => {
+    const s = new Set<string>()
+    for (const b of boletas) {
+      const cid = b.cliente_info?.id
+      if (cid && b.cliente_recordado) s.add(String(cid))
+    }
+    return s
+  }, [boletas])
+
+  const clienteFueRecordado = useCallback(
+    (boleta: Boleta) => {
+      if (boleta.cliente_recordado) return true
+      const cid = boleta.cliente_info?.id
+      return cid ? clientesConRecordatorio.has(String(cid)) : false
+    },
+    [clientesConRecordatorio]
+  )
+
+  const renderIndicadorRecordatorio = (boleta: Boleta, compact = false) => {
+    if (!boletaAplicaRecordatorioVisible(boleta)) return null
+    const ok = clienteFueRecordado(boleta)
+    return (
+      <span
+        className={`shrink-0 inline-flex items-center gap-0.5 font-bold rounded-full ${
+          compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2 py-0.5'
+        } ${ok ? 'bg-teal-100 text-teal-800' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}
+        title={ok ? 'Cliente ya recordado (vale para todas sus boletas)' : 'Aún sin recordatorio'}
+      >
+        {ok ? '✓ Recordado' : 'Pendiente'}
+      </span>
+    )
+  }
+
   // Filtros y Paginación
   const filteredBoletas = useMemo(() => {
     let result = boletas
+
+    if (filtroLineaId && filtroLineaId !== 'TODAS') {
+      result = result.filter((b) => String(b.linea_venta_id || '') === String(filtroLineaId))
+    }
 
     // Filtro por estado (click en tarjeta)
     if (filtroEstado) {
@@ -267,7 +354,7 @@ export default function BoletaList({
     }
 
     return result
-  }, [boletas, searchTerm, searchMode, filtroEstado])
+  }, [boletas, searchTerm, searchMode, filtroEstado, filtroLineaId])
 
   const searchNumeroParsed = useMemo(() => {
     if (searchMode !== 'boleta' || !searchTerm.trim()) return null
@@ -824,6 +911,62 @@ export default function BoletaList({
         />
       </div>
 
+      {lineasVentaOpciones.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+            Línea de venta
+          </p>
+          <div
+            className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-0.5 [-webkit-overflow-scrolling:touch]"
+            role="tablist"
+            aria-label="Filtrar por línea de venta"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={filtroLineaId === 'TODAS'}
+              onClick={() => {
+                setFiltroLineaId('TODAS')
+                setCurrentPage(1)
+              }}
+              className={`shrink-0 min-h-9 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${
+                filtroLineaId === 'TODAS'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              Todas
+              <span className="tabular-nums text-[10px] opacity-90">
+                {conteoPorLinea.TODAS?.toLocaleString('es-CO') ?? 0}
+              </span>
+            </button>
+            {lineasVentaOpciones.map((linea) => {
+              const active = filtroLineaId === linea.id
+              const count = conteoPorLinea[linea.id] ?? 0
+              return (
+                <button
+                  key={linea.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setFiltroLineaId(linea.id)
+                    setCurrentPage(1)
+                  }}
+                  className={`shrink-0 min-h-9 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 max-w-[9rem] ${
+                    active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+                  }`}
+                  title={linea.nombre}
+                >
+                  <span className="truncate">{linea.nombre}</span>
+                  <span className="tabular-nums text-[10px] opacity-90">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Buscador y Controles */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
         <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Buscar boletas</p>
@@ -1154,8 +1297,9 @@ export default function BoletaList({
                         #{numeroFmt}
                       </p>
                       <p className="text-xs text-slate-500 truncate italic mt-0.5">{asignado}</p>
+                      <div className="mt-1">{renderIndicadorRecordatorio(boleta, true)}</div>
                     </div>
-                    <span className="shrink-0 flex items-center gap-1">
+                    <span className="shrink-0 flex flex-col items-end gap-1">
                       <span
                         className={`max-w-[88px] text-center inline-flex px-2 py-1 text-[10px] sm:text-xs font-bold rounded-full leading-tight ${estado.classes}`}
                       >
@@ -1192,6 +1336,7 @@ export default function BoletaList({
                 )}
                 <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Número</th>
                 <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Estado</th>
+                <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Recordatorio</th>
                 <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Cliente</th>
                 <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Contacto</th>
                 <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">ID / Cédula</th>
@@ -1209,7 +1354,7 @@ export default function BoletaList({
             <tbody className="divide-y divide-slate-100">
               {paginatedBoletas.length === 0 ? (
                 <tr>
-                  <td colSpan={offlineMode ? 9 : 11} className="px-6 py-16 text-center text-slate-500">
+                  <td colSpan={offlineMode ? 10 : 12} className="px-6 py-16 text-center text-slate-500">
                     {showConsultaExterna && (consultaExternaLoading || consultaExterna || consultaExternaNotFound) ? (
                       <span className="sr-only">Consulta de boleta en curso o mostrada arriba</span>
                     ) : (
@@ -1247,6 +1392,11 @@ export default function BoletaList({
                           </span>
                           {renderBotonDesbloquear(boleta, false)}
                         </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {renderIndicadorRecordatorio(boleta) ?? (
+                          <span className="text-xs text-slate-300">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <div className="text-sm font-medium text-slate-900">{boleta.cliente_info?.nombre || <span className="text-slate-400 italic">Sin asignar</span>}</div>
