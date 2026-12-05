@@ -21,15 +21,40 @@ export type CuadriculaFiltroEstado =
   | 'DISPONIBLE'
   | 'RESERVADA'
   | 'ABONADA'
-  | 'ANULADA'
+  /** En operación: “cancelada” = boleta pagada al 100 % (estado PAGADA). */
+  | 'PAGADA'
 
 const FILTROS_CUADRICULA: { id: CuadriculaFiltroEstado; label: string }[] = [
   { id: 'TODAS', label: 'Todas' },
   { id: 'DISPONIBLE', label: 'Disponibles' },
   { id: 'RESERVADA', label: 'Reservadas' },
   { id: 'ABONADA', label: 'Abonadas' },
-  { id: 'ANULADA', label: 'Canceladas' },
+  { id: 'PAGADA', label: 'Canceladas' },
 ]
+
+const ESTADOS_FILTRO: Exclude<CuadriculaFiltroEstado, 'TODAS'>[] = [
+  'DISPONIBLE',
+  'RESERVADA',
+  'ABONADA',
+  'PAGADA',
+]
+
+function contarPorEstado(boletas: CuadriculaBoleta[]): Record<CuadriculaFiltroEstado, number> {
+  const out: Record<CuadriculaFiltroEstado, number> = {
+    TODAS: boletas.length,
+    DISPONIBLE: 0,
+    RESERVADA: 0,
+    ABONADA: 0,
+    PAGADA: 0,
+  }
+  for (const b of boletas) {
+    const est = String(b.estado || '').toUpperCase()
+    if (ESTADOS_FILTRO.includes(est as (typeof ESTADOS_FILTRO)[number])) {
+      out[est as (typeof ESTADOS_FILTRO)[number]] += 1
+    }
+  }
+  return out
+}
 
 interface BoletaCuadriculaProps {
   boletas: CuadriculaBoleta[]
@@ -104,6 +129,8 @@ export default function BoletaCuadricula({
   const [sheetIndex, setSheetIndex] = useState(0)
   const [filtroEstado, setFiltroEstado] = useState<CuadriculaFiltroEstado>('TODAS')
 
+  const conteos = useMemo(() => contarPorEstado(boletas), [boletas])
+
   const filtradas = useMemo(
     () => boletas.filter((b) => matchesFiltroEstado(b, filtroEstado)),
     [boletas, filtroEstado]
@@ -166,13 +193,20 @@ export default function BoletaCuadricula({
               role="tab"
               aria-selected={active}
               onClick={() => setFiltroEstado(f.id)}
-              className={`shrink-0 min-h-9 px-2.5 sm:px-3 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`shrink-0 min-h-9 px-2 sm:px-2.5 rounded-lg text-[10px] sm:text-xs font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1 ${
                 active
                   ? 'bg-violet-600 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 active:bg-slate-200'
               }`}
             >
-              {f.label}
+              <span>{f.label}</span>
+              <span
+                className={`tabular-nums text-[9px] sm:text-[10px] font-bold px-1 py-0.5 rounded ${
+                  active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                }`}
+              >
+                {conteos[f.id].toLocaleString('es-CO')}
+              </span>
             </button>
           )
         })}
