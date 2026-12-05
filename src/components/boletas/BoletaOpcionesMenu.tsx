@@ -47,6 +47,8 @@ type Props = {
   mode?: 'sheet' | 'popover'
   anchorEl?: HTMLElement | null
   userRole?: string | null
+  onClienteRecordado?: (clienteId: string) => void
+  onPersistListView?: () => void
 }
 
 function buildWhatsAppAction(
@@ -101,6 +103,8 @@ export function buildBoletaMenuActions(props: {
   onIrAVender?: (href: string) => void
   onIrAAbonar?: (href: string) => void
   onClose: () => void
+  onClienteRecordado?: (clienteId: string) => void
+  onPersistListView?: () => void
 }): BoletaMenuAction[] {
   const {
     boleta,
@@ -113,6 +117,8 @@ export function buildBoletaMenuActions(props: {
     onIrAVender,
     onIrAAbonar,
     onClose,
+    onClienteRecordado,
+    onPersistListView,
   } = props
 
   const actions: BoletaMenuAction[] = []
@@ -170,9 +176,12 @@ export function buildBoletaMenuActions(props: {
         </svg>
       ),
       onClick: () => {
+        onPersistListView?.()
         void abrirWhatsappRecordatorioBoleta(boleta, rifaInfo).then((r) => {
           if (!r.ok && typeof window !== 'undefined') {
             window.alert(r.error || 'No se pudo abrir WhatsApp')
+          } else if (r.ok && r.clienteId) {
+            onClienteRecordado?.(r.clienteId)
           }
           onClose()
         })
@@ -453,6 +462,8 @@ export default function BoletaOpcionesMenu({
   mode = 'sheet',
   anchorEl = null,
   userRole = null,
+  onClienteRecordado,
+  onPersistListView,
 }: Props) {
   const titleId = useId()
   const sheetRef = useRef<HTMLDivElement>(null)
@@ -486,6 +497,8 @@ export default function BoletaOpcionesMenu({
     onIrAVender,
     onIrAAbonar,
     onClose,
+    onClienteRecordado,
+    onPersistListView,
   })
 
   const numeroLabel = formatBoletaNumeros(boleta.numeros, boleta.numero)

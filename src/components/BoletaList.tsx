@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Boleta } from '@/types/boleta'
 import type { Rifa } from '@/types/rifa'
@@ -48,6 +48,11 @@ import {
   boletaMatchesSearchMode,
   scoreBoletaNombreMatch,
 } from '@/utils/boletaSearch'
+import {
+  loadBoletaListViewForRifa,
+  saveBoletaListLastRifaId,
+  saveBoletaListViewForRifa,
+} from '@/lib/boletaListViewSession'
 
 interface BoletaListProps {
   boletas: Boleta[]
@@ -80,11 +85,17 @@ export default function BoletaList({
   onRefreshBoletas,
   offlineMode = false,
 }: BoletaListProps) {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [searchMode, setSearchMode] = useState<BoletaSearchMode>('boleta')
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(20)
-  const [filtroEstado, setFiltroEstado] = useState<string | null>(null)
+  const rifaId = rifaInfo?.id ?? ''
+  const viewSnap =
+    typeof window !== 'undefined' && rifaId
+      ? loadBoletaListViewForRifa(rifaId)
+      : null
+
+  const [searchTerm, setSearchTerm] = useState(viewSnap?.searchTerm ?? '')
+  const [searchMode, setSearchMode] = useState<BoletaSearchMode>(viewSnap?.searchMode ?? 'boleta')
+  const [currentPage, setCurrentPage] = useState(viewSnap?.currentPage ?? 1)
+  const [itemsPerPage, setItemsPerPage] = useState(viewSnap?.itemsPerPage ?? 20)
+  const [filtroEstado, setFiltroEstado] = useState<string | null>(viewSnap?.filtroEstado ?? null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [downloading, setDownloading] = useState(false)
   const [iniciandoVenta, setIniciandoVenta] = useState(false)
@@ -93,9 +104,15 @@ export default function BoletaList({
   const [notaTemp, setNotaTemp] = useState('')
   const [savingNota, setSavingNota] = useState(false)
   const [notasLocales, setNotasLocales] = useState<Record<string, string | null>>({})
-  const [vistaModo, setVistaModo] = useState<'tabla' | 'grilla'>('tabla')
+  const [vistaModo, setVistaModo] = useState<'tabla' | 'grilla'>(viewSnap?.vistaModo ?? 'tabla')
   const [menuBoleta, setMenuBoleta] = useState<Boleta | null>(null)
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null)
+  const [clientesRecordadosLocal, setClientesRecordadosLocal] = useState<Set<string>>(
+    () => new Set(viewSnap?.clientesRecordadosIds ?? [])
+  )
+  const scrollYRef = useRef(viewSnap?.scrollY ?? 0)
+  const pendingScrollRestore = useRef(viewSnap?.scrollY ?? 0)
+  const prevRifaIdRef = useRef<string | null>(null)
   const [isDesktop, setIsDesktop] = useState(false)
   const [userRole, setUserRole] = useState<string | null>(null)
   const [consultaExterna, setConsultaExterna] = useState<BoletaBusquedaExterna | null>(null)
@@ -103,7 +120,7 @@ export default function BoletaList({
   const [consultaExternaNotFound, setConsultaExternaNotFound] = useState(false)
   const [desbloqueandoId, setDesbloqueandoId] = useState<string | null>(null)
   const [lineasRegistradas, setLineasRegistradas] = useState<LineaVentaItem[]>([])
-  const [filtroLineaId, setFiltroLineaId] = useState<string | 'TODAS'>('TODAS')
+  const [filtroLineaId, setFiltroLineaId] = useState<string | 'TODAS'>(viewSnap?.filtroLineaId ?? 'TODAS')
   const router = useRouter()
   const esDoble = Boolean(rifaInfo?.doble_oportunidad)
 
@@ -140,6 +157,104 @@ export default function BoletaList({
     mq.addEventListener('change', sync)
     return () => mq.removeEventListener('change', sync)
   }, [])
+
+  const persistListView = useCallback(() => {
+    if (!rifaId) return
+    saveBoletaListLastRifaId(rifaId)
+    saveBoletaListViewForRifa(rifaId, {
+      searchTerm,
+      searchMode,
+      currentPage,
+      itemsPerPage,
+      filtroEstado,
+      filtroLineaId,
+      vistaModo,
+      scrollY: scrollYRef.current,
+      clientesRecordadosIds: [...clientesRecordadosLocal],
+    })
+  }, [
+    rifaId,
+    searchTerm,
+    searchMode,
+    currentPage,
+    itemsPerPage,
+    filtroEstado,
+    filtroLineaId,
+    vistaModo,
+    clientesRecordadosLocal,
+  ])
+
+  useEffect(() => {
+    const onScroll = () => {
+      scrollYRef.current = window.scrollY
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useEffect(() => {
+    const flush = () => persistListView()
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [persistListView])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => persistListView(), 250)
+    return () => window.clearTimeout(t)
+  }, [persistListView])
+
+  useEffect(() => {
+    if (!rifaId) return
+    const prev = prevRifaIdRef.current
+    if (prev === rifaId) return
+    const isFirstPaint = prev === null
+    prevRifaIdRef.current = rifaId
+    if (isFirstPaint && loadBoletaListViewForRifa(rifaId)) return
+
+    const snap = loadBoletaListViewForRifa(rifaId)
+    if (snap) {
+      setSearchTerm(snap.searchTerm)
+      setSearchMode(snap.searchMode)
+      setCurrentPage(snap.currentPage)
+      setItemsPerPage(snap.itemsPerPage)
+      setFiltroEstado(snap.filtroEstado)
+      setFiltroLineaId(snap.filtroLineaId)
+      setVistaModo(snap.vistaModo)
+      setClientesRecordadosLocal(new Set(snap.clientesRecordadosIds))
+      pendingScrollRestore.current = snap.scrollY
+      scrollYRef.current = snap.scrollY
+    } else {
+      setSearchTerm('')
+      setSearchMode('boleta')
+      setCurrentPage(1)
+      setItemsPerPage(20)
+      setFiltroEstado(null)
+      setFiltroLineaId('TODAS')
+      setVistaModo('tabla')
+      setClientesRecordadosLocal(new Set())
+      pendingScrollRestore.current = 0
+      scrollYRef.current = 0
+    }
+  }, [rifaId])
+
+  useEffect(() => {
+    if (loading) return
+    const y = pendingScrollRestore.current
+    if (!y || y < 8) return
+    pendingScrollRestore.current = 0
+    const id = requestAnimationFrame(() => {
+      window.scrollTo(0, y)
+      scrollYRef.current = y
+    })
+    return () => cancelAnimationFrame(id)
+  }, [loading, rifaId])
 
   const openMenu = (boleta: Boleta, anchor: HTMLElement | null) => {
     setMenuAnchorEl(anchor)
@@ -294,13 +409,22 @@ export default function BoletaList({
     return s
   }, [boletas])
 
+  const marcarClienteRecordado = useCallback(
+    (clienteId: string) => {
+      setClientesRecordadosLocal((prev) => new Set(prev).add(String(clienteId)))
+      void onRefreshBoletas?.()
+    },
+    [onRefreshBoletas]
+  )
+
   const clienteFueRecordado = useCallback(
     (boleta: Boleta) => {
-      if (boleta.cliente_recordado) return true
       const cid = boleta.cliente_info?.id
+      if (cid && clientesRecordadosLocal.has(String(cid))) return true
+      if (boleta.cliente_recordado) return true
       return cid ? clientesConRecordatorio.has(String(cid)) : false
     },
-    [clientesConRecordatorio]
+    [clientesConRecordatorio, clientesRecordadosLocal]
   )
 
   const renderIndicadorRecordatorio = (boleta: Boleta, compact = false) => {
@@ -1525,6 +1649,11 @@ export default function BoletaList({
           mode={isDesktop ? 'popover' : 'sheet'}
           anchorEl={menuAnchorEl}
           userRole={userRole}
+          onClienteRecordado={marcarClienteRecordado}
+          onPersistListView={() => {
+            scrollYRef.current = window.scrollY
+            persistListView()
+          }}
         />
       )}
 

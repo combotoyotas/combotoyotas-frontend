@@ -18,6 +18,10 @@ import {
   saveVendorCuadriculaOffline,
   saveVendorRifasOffline,
 } from '@/lib/boletasOfflineStore'
+import {
+  loadBoletaListLastRifaId,
+  saveBoletaListLastRifaId,
+} from '@/lib/boletaListViewSession'
 
 export default function VerBoletasPage() {
   const [boletas, setBoletas] = useState<Boleta[]>([])
@@ -69,9 +73,12 @@ export default function VerBoletasPage() {
   // 2. Efecto de Autoselección: Cuando los proyectos cambian, selecciona la primera
   useEffect(() => {
     if (rifas.length > 0 && !selectedRifa) {
-      const primeraRifaId = rifas[0].id
-      setSelectedRifa(primeraRifaId)
-      fetchBoletas(primeraRifaId)
+      const last = loadBoletaListLastRifaId()
+      const rifaId =
+        last && rifas.some((r) => r.id === last) ? last : rifas[0].id
+      setSelectedRifa(rifaId)
+      saveBoletaListLastRifaId(rifaId)
+      fetchBoletas(rifaId)
     }
   }, [rifas]) // Solo se ejecuta cuando se llena la lista de rifas
 
@@ -169,6 +176,7 @@ export default function VerBoletasPage() {
 
   const handleRifaChange = (rifaId: string) => {
     setSelectedRifa(rifaId)
+    saveBoletaListLastRifaId(rifaId)
     fetchBoletas(rifaId)
   }
 

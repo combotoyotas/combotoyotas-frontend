@@ -1,4 +1,9 @@
 import { ajustesApi } from '@/lib/ajustesApi'
+import { recordatoriosApi } from '@/lib/recordatoriosApi'
+import {
+  loadBoletaListLastRifaId,
+  mergeScrollIntoBoletaListView,
+} from '@/lib/boletaListViewSession'
 import type { Boleta } from '@/types/boleta'
 import type { Rifa } from '@/types/rifa'
 import type { BoletaDetail } from '@/types/boleta'
@@ -73,6 +78,7 @@ export type BoletaWhatsappRecordatorioInput = {
   numeros?: number[]
   estado?: string
   cliente_info?: {
+    id?: string
     nombre?: string
     telefono?: string
   } | null
@@ -81,7 +87,7 @@ export type BoletaWhatsappRecordatorioInput = {
 export async function abrirWhatsappRecordatorioBoleta(
   boleta: Boleta | BoletaDetail | BoletaWhatsappRecordatorioInput,
   rifaInfo?: Pick<Rifa, 'nombre'> | Rifa | null
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; clienteId?: string; registrado?: boolean }> {
   const tel = boleta.cliente_info?.telefono
   if (!tel) {
     return { ok: false, error: 'La boleta no tiene cliente con teléfono' }
@@ -110,7 +116,21 @@ export async function abrirWhatsappRecordatorioBoleta(
   const url = generarWhatsAppLinkConMensaje(tel, mensaje)
   if (!url) return { ok: false, error: 'Teléfono inválido' }
 
+  const rid = loadBoletaListLastRifaId()
+  if (rid) mergeScrollIntoBoletaListView(rid, window.scrollY)
+
   window.open(url, '_blank', 'noopener,noreferrer')
+
+  const clienteId = boleta.cliente_info?.id
+  if (clienteId) {
+    try {
+      await recordatoriosApi.registrarNotificacion(String(clienteId))
+      return { ok: true, clienteId: String(clienteId), registrado: true }
+    } catch {
+      return { ok: true, clienteId: String(clienteId), registrado: false }
+    }
+  }
+
   return { ok: true }
 }
 
