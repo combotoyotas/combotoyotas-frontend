@@ -25,7 +25,9 @@ export default function BoletasCuadriculaPage() {
   const [loadingGrid, setLoadingGrid] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<string | null>(null)
+  const [userName, setUserName] = useState<string | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
+  const [rifaNombre, setRifaNombre] = useState<string | undefined>()
   const [offlineMode, setOfflineMode] = useState(false)
   const [offlineSavedAt, setOfflineSavedAt] = useState<number | null>(null)
 
@@ -44,6 +46,7 @@ export default function BoletasCuadriculaPage() {
         return
       }
       setUserRole(rol)
+      setUserName(user.nombre || null)
       setUserId(user.id ? String(user.id) : null)
       loadRifas()
     } catch {
@@ -119,12 +122,16 @@ export default function BoletasCuadriculaPage() {
       setLoadingGrid(true)
       const response = await boletaApi.getBoletasCuadricula(rifaId)
       setBoletas(response.data.boletas)
+      const nombre =
+        response.data.rifa?.nombre || rifas.find((r) => r.id === rifaId)?.nombre
+      setRifaNombre(nombre)
       setError(null)
       const vendorId = getVendorUserIdFromStorage()
       if (vendorId) {
         await saveVendorCuadriculaOffline(vendorId, rifaId, {
           boletas: response.data.boletas,
           alcance: response.data.alcance,
+          rifaNombre: nombre,
         })
         if (!offlineMode) setOfflineSavedAt(Date.now())
       }
@@ -135,6 +142,7 @@ export default function BoletasCuadriculaPage() {
         const cached = await loadVendorCuadriculaOffline(vendorId, rifaId)
         if (cached?.data) {
           setBoletas(cached.data.boletas)
+          setRifaNombre(cached.data.rifaNombre)
           setOfflineMode(true)
           setOfflineSavedAt(cached.savedAt)
           setError(null)
@@ -207,6 +215,8 @@ export default function BoletasCuadriculaPage() {
         <div className="flex-1 min-h-0 flex flex-col bg-white rounded-md lg:rounded-xl border border-slate-200 p-0.5 sm:p-1.5 shadow-sm overflow-hidden">
           <BoletaCuadricula
             boletas={boletas}
+            rifaNombre={rifaNombre ?? rifas.find((r) => r.id === selectedRifa)?.nombre}
+            vendedorNombre={userRole === 'VENDEDOR' ? userName : null}
             loading={loading || loadingGrid}
             readOnly={isVendedor && offlineMode}
           />

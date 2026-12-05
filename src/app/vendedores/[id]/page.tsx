@@ -506,7 +506,12 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                   </div>
                 )}
               </div>
-              <BoletaCuadricula boletas={cuadriculaBoletas} loading={loadingCuadricula} />
+              <BoletaCuadricula
+                boletas={cuadriculaBoletas}
+                rifaNombre={rifasCuadricula.find((r) => r.id === rifaCuadriculaId)?.nombre}
+                vendedorNombre={data.vendedor.nombre}
+                loading={loadingCuadricula}
+              />
             </div>
           </section>
         )}

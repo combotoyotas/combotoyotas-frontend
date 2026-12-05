@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import InventarioCuadriculaEncabezado from '@/components/InventarioCuadriculaEncabezado'
 
 export type CuadriculaBoleta = {
   id: string
@@ -32,7 +33,9 @@ const FILTROS_CUADRICULA: { id: CuadriculaFiltroEstado; label: string }[] = [
 
 interface BoletaCuadriculaProps {
   boletas: CuadriculaBoleta[]
+  rifaNombre?: string
   alcance?: Alcance
+  vendedorNombre?: string | null
   loading?: boolean
   /** Sin ir al detalle (modo offline vendedor). */
   readOnly?: boolean
@@ -91,6 +94,8 @@ const cellBase =
 
 export default function BoletaCuadricula({
   boletas,
+  rifaNombre,
+  vendedorNombre,
   loading,
   readOnly = false,
 }: BoletaCuadriculaProps) {
@@ -172,6 +177,8 @@ export default function BoletaCuadricula({
           )
         })}
       </div>
+
+      <InventarioCuadriculaEncabezado rifaNombre={rifaNombre} vendedorNombre={vendedorNombre} />
 
       <div className="shrink-0 flex items-center justify-between gap-1 px-1 py-0.5 text-[8px] sm:text-[9px] text-slate-500 border-b border-slate-100 bg-slate-50/80">
         <span className="shrink-0 tabular-nums text-slate-600">
