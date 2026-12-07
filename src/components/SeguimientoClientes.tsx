@@ -12,6 +12,7 @@ import { normalizarTelefono } from '@/utils/telefono'
 import { WHATSAPP_MENSAJE_ACTIVO } from '@/config/features'
 import { formatBoletaNumeros } from '@/utils/formatBoletaNumeros'
 import { mensajeRecordatorioPendiente } from '@/utils/whatsappMensajes'
+import { ajustesApi, type LineaVentaItem } from '@/lib/ajustesApi'
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
 const COP = (v: number) =>
@@ -50,6 +51,34 @@ const estadoIcon: Record<string, string> = {
   RESERVADA: '📌',
   ABONADA:   '💳',
   PAGADA:    '✅',
+}
+
+function lineasDelCliente(cliente: ClienteSeguimiento): string[] {
+  const names = new Set<string>()
+  for (const b of cliente.boletas) {
+    if (b.linea_venta_nombre) names.add(b.linea_venta_nombre)
+    for (const n of b.lineas_abono_nombres || []) {
+      if (n) names.add(n)
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b, 'es'))
+}
+
+function ultimaCompraCliente(cliente: ClienteSeguimiento): string | null {
+  let max: string | null = null
+  for (const b of cliente.boletas) {
+    if (!b.fecha_venta) continue
+    if (!max || new Date(b.fecha_venta) > new Date(max)) max = b.fecha_venta
+  }
+  return max
+}
+
+function lineaEtiquetaBoleta(b: BoletaSeguimiento): string {
+  const venta = b.linea_venta_nombre || '—'
+  const abonos = (b.lineas_abono_nombres || []).filter(Boolean)
+  const abonosExtra = abonos.filter((n) => n !== b.linea_venta_nombre)
+  if (abonosExtra.length === 0) return venta
+  return `${venta}${abonosExtra.length ? ` · abonos: ${abonosExtra.join(', ')}` : ''}`
 }
 
 /* ─── Generar URL WhatsApp con mensaje de estado de cuenta ──────────────── */
@@ -111,6 +140,9 @@ function FilaBoleta({ b }: { b: BoletaSeguimiento }) {
             ? <span className="text-slate-700">{b.vendedor_nombre}</span>
             : <span className="text-slate-400">—</span>}
       </td>
+      <td className="py-2 px-3 text-xs text-slate-600 whitespace-nowrap max-w-[160px]">
+        <span className="text-indigo-700 font-medium">{lineaEtiquetaBoleta(b)}</span>
+      </td>
       <td className="py-2 px-3 text-xs text-slate-400 whitespace-nowrap">
         {fmtDate(b.fecha_venta)}
       </td>
@@ -150,6 +182,8 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
     ABONADA:   cliente.boletas.filter(b => b.estado === 'ABONADA').length,
     PAGADA:    cliente.boletas.filter(b => b.estado === 'PAGADA').length,
   }
+  const lineasResumen = lineasDelCliente(cliente)
+  const ultimaCompra = ultimaCompraCliente(cliente)
 
   const telNorm = normalizarTelefono(cliente.telefono)
   const waUrl = telNorm ? `https://wa.me/${telNorm}` : null
@@ -391,10 +425,18 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
           </div>
         </div>
 
-        {/* Fecha cliente */}
-        <div className="text-right shrink-0 min-w-[90px]">
-          <p className="text-slate-400 text-xs">Cliente desde</p>
-          <p className="text-slate-600 text-xs font-medium">{fmtDate(cliente.cliente_created_at)}</p>
+        {/* Última compra + líneas */}
+        <div className="text-right shrink-0 min-w-[120px] max-w-[200px]">
+          <p className="text-slate-400 text-xs">Última compra</p>
+          <p className="text-slate-600 text-xs font-medium">{fmtDate(ultimaCompra)}</p>
+          <p className="text-slate-400 text-[10px] mt-1.5 leading-tight">Líneas venta / abonos</p>
+          {lineasResumen.length > 0 ? (
+            <p className="text-indigo-700 text-xs font-medium leading-snug mt-0.5">
+              {lineasResumen.join(', ')}
+            </p>
+          ) : (
+            <p className="text-slate-400 text-xs mt-0.5">—</p>
+          )}
         </div>
 
         {/* Chevron expand */}
@@ -418,6 +460,7 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
                 <th className="py-2 px-3 text-left">Abonado</th>
                 <th className="py-2 px-3 text-right">Saldo</th>
                 <th className="py-2 px-3 text-left">Vendedor</th>
+                <th className="py-2 px-3 text-left">Línea venta</th>
                 <th className="py-2 px-3 text-left">Fecha venta</th>
               </tr>
             </thead>
@@ -575,8 +618,25 @@ export default function SeguimientoClientes() {
   const [notificado, setNotificado]       = useState<FiltroNotificado>('todos')
   const [abonoMin, setAbonoMin]           = useState(0)
   const [abonoMax, setAbonoMax]           = useState(ABONO_MAX)
+  const [lineaVentaId, setLineaVentaId]   = useState('')
+  const [lineasOpciones, setLineasOpciones] = useState<LineaVentaItem[]>([])
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    let cancel = false
+    ajustesApi
+      .lineasParaVentas()
+      .then((rows) => {
+        if (!cancel) setLineasOpciones(rows || [])
+      })
+      .catch(() => {
+        if (!cancel) setLineasOpciones([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
 
   const fetchData = useCallback(async (
     p = 1,
@@ -585,6 +645,7 @@ export default function SeguimientoClientes() {
     nt = notificado,
     amin = abonoMin,
     amax = abonoMax,
+    lineaId = lineaVentaId,
   ) => {
     try {
       setLoading(true)
@@ -597,6 +658,7 @@ export default function SeguimientoClientes() {
         notificado:   nt,
         abonoMin: eb === 'ABONADA' ? amin : undefined,
         abonoMax: eb === 'ABONADA' ? amax : undefined,
+        lineaVentaId: lineaId || undefined,
       })
       setClientes(res.clientes)
       setTotal(res.paginacion.total)
@@ -607,7 +669,7 @@ export default function SeguimientoClientes() {
     } finally {
       setLoading(false)
     }
-  }, [search, estadoBoleta, notificado, abonoMin, abonoMax])
+  }, [search, estadoBoleta, notificado, abonoMin, abonoMax, lineaVentaId])
 
   // Carga inicial
   useEffect(() => { fetchData(1) }, [])
@@ -616,7 +678,10 @@ export default function SeguimientoClientes() {
   const handleSearch = (v: string) => {
     setSearch(v)
     if (searchTimer.current) clearTimeout(searchTimer.current)
-    searchTimer.current = setTimeout(() => fetchData(1, v, estadoBoleta, notificado, abonoMin, abonoMax), 400)
+    searchTimer.current = setTimeout(
+      () => fetchData(1, v, estadoBoleta, notificado, abonoMin, abonoMax, lineaVentaId),
+      400
+    )
   }
 
   const handleEstado = (v: EstadoBoleta) => {
@@ -624,18 +689,23 @@ export default function SeguimientoClientes() {
     // reset slider when leaving ABONADA
     const min = 0, max = ABONO_MAX
     if (v !== 'ABONADA') { setAbonoMin(min); setAbonoMax(max) }
-    fetchData(1, search, v, notificado, min, max)
+    fetchData(1, search, v, notificado, min, max, lineaVentaId)
   }
 
   const handleNotificado = (v: FiltroNotificado) => {
     setNotificado(v)
-    fetchData(1, search, estadoBoleta, v, abonoMin, abonoMax)
+    fetchData(1, search, estadoBoleta, v, abonoMin, abonoMax, lineaVentaId)
   }
 
   const handleSliderCommit = (min: number, max: number) => {
     setAbonoMin(min)
     setAbonoMax(max)
-    fetchData(1, search, estadoBoleta, notificado, min, max)
+    fetchData(1, search, estadoBoleta, notificado, min, max, lineaVentaId)
+  }
+
+  const handleLineaChange = (v: string) => {
+    setLineaVentaId(v)
+    fetchData(1, search, estadoBoleta, notificado, abonoMin, abonoMax, v)
   }
 
   const handlePage = (p: number) => fetchData(p)
@@ -704,11 +774,31 @@ export default function SeguimientoClientes() {
             ))}
           </div>
 
-          {/* Botón refrescar */}
+        </div>
+
+        {/* Filtro por línea de venta */}
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 border-t border-slate-100 pt-3">
+          <label className="sr-only" htmlFor="filtro-linea-seguimiento">
+            Línea de venta
+          </label>
+          <select
+            id="filtro-linea-seguimiento"
+            value={lineaVentaId}
+            onChange={(e) => handleLineaChange(e.target.value)}
+            className="flex-1 sm:max-w-xs min-h-[40px] px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+          >
+            <option value="">Todas las líneas</option>
+            {lineasOpciones.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nombre}
+              </option>
+            ))}
+          </select>
           <button
+            type="button"
             onClick={() => fetchData(page)}
             disabled={loading}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50 transition-colors flex items-center gap-2"
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium disabled:opacity-50 transition-colors flex items-center justify-center gap-2 min-h-[40px] sm:w-auto w-full"
           >
             {loading ? (
               <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
@@ -732,6 +822,15 @@ export default function SeguimientoClientes() {
               {estadoBoleta === 'ABONADA' && (abonoMin > 0 || abonoMax < ABONO_MAX) && (
                 <> · abono: <em>{COP(abonoMin)} – {COP(abonoMax)}</em></>
               )}
+              {lineaVentaId && (
+                <>
+                  {' '}
+                  · línea:{' '}
+                  <em>
+                    {lineasOpciones.find((l) => l.id === lineaVentaId)?.nombre || 'seleccionada'}
+                  </em>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -746,7 +845,11 @@ export default function SeguimientoClientes() {
               <span className="text-xs font-semibold text-slate-600">Filtrar por monto abonado</span>
               {(abonoMin > 0 || abonoMax < ABONO_MAX) && (
                 <button
-                  onClick={() => { setAbonoMin(0); setAbonoMax(ABONO_MAX); fetchData(1, search, estadoBoleta, notificado, 0, ABONO_MAX) }}
+                  onClick={() => {
+                    setAbonoMin(0)
+                    setAbonoMax(ABONO_MAX)
+                    fetchData(1, search, estadoBoleta, notificado, 0, ABONO_MAX, lineaVentaId)
+                  }}
                   className="ml-auto text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1"
                 >
                   <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

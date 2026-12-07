@@ -20,7 +20,7 @@ export default function SeguimientoClientesPage() {
     try {
       const user = JSON.parse(userData)
       const rol  = (user.rol || '').toUpperCase()
-      if (['SUPER_ADMIN', 'ADMIN'].includes(rol)) {
+      if (['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'].includes(rol)) {
         setAuthorized(true)
       } else {
         router.push('/dashboard')

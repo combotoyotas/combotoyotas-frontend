@@ -14,6 +14,9 @@ export interface BoletaSeguimiento {
   fecha_venta: string | null
   es_venta_online: boolean
   vendedor_nombre: string | null
+  linea_venta_id?: string | null
+  linea_venta_nombre?: string | null
+  lineas_abono_nombres?: string[]
 }
 
 export interface ClienteSeguimiento {
@@ -70,6 +73,7 @@ class SeguimientoClientesApiService {
     estadoBoleta?: EstadoBoleta
     notificado?: FiltroNotificado
     rifaId?: string
+    lineaVentaId?: string
     abonoMin?: number
     abonoMax?: number
   }): Promise<SeguimientoListResponse> {
@@ -80,6 +84,7 @@ class SeguimientoClientesApiService {
     if (params.estadoBoleta)            q.set('estadoBoleta', params.estadoBoleta)
     if (params.notificado)              q.set('notificado',   params.notificado)
     if (params.rifaId)                  q.set('rifaId',       params.rifaId)
+    if (params.lineaVentaId)            q.set('lineaVentaId', params.lineaVentaId)
     if (params.abonoMin !== undefined)  q.set('abonoMin',     String(params.abonoMin))
     if (params.abonoMax !== undefined)  q.set('abonoMax',     String(params.abonoMax))
 

@@ -28,7 +28,7 @@ export default function DashboardPage() {
   const canUseReportes = normalizedRole === 'SUPER_ADMIN'
   const canUseMisReportes = ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'].includes(normalizedRole || '')
   const canUseRecordatorios = ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'].includes(normalizedRole || '')
-  const canUseSeguimiento = ['SUPER_ADMIN', 'ADMIN'].includes(normalizedRole || '')
+  const canUseSeguimiento = ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'].includes(normalizedRole || '')
   const canUseClientesPasados = ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'].includes(normalizedRole || '')
   const canUseVentasPublicas = ['SUPER_ADMIN', 'ADMIN'].includes(normalizedRole || '')
   const canUseVendedoresStats = normalizedRole === 'SUPER_ADMIN'

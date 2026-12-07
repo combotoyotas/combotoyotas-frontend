@@ -43,7 +43,7 @@ export const APP_MODULES: AppModule[] = [
     label: 'Seguimiento Clientes',
     href: '/seguimiento-clientes',
     matchPrefixes: ['/seguimiento-clientes'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'],
   },
   {
     id: 'clientes-pasados',
