@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ajustesApi } from '@/lib/ajustesApi'
 import { invalidatePlantillasWhatsappCache } from '@/lib/boletaWhatsappAcciones'
 
@@ -18,21 +18,31 @@ export default function PlantillasWhatsappBoleta({ mode, initial, onSaved }: Pro
   const [abonada, setAbonada] = useState(initial.abonada)
   const [guardando, setGuardando] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [msgEsError, setMsgEsError] = useState(false)
+
+  useEffect(() => {
+    setReservada(initial.reservada)
+    setAbonada(initial.abonada)
+  }, [initial.reservada, initial.abonada])
 
   const guardar = async () => {
     setGuardando(true)
     setMsg(null)
+    setMsgEsError(false)
     try {
-      const data =
-        mode === 'global'
-          ? await ajustesApi.saveGlobalWhatsappPlantillasBoleta({ reservada, abonada })
-          : await ajustesApi.saveVendedorWhatsappPlantillasBoleta({ reservada, abonada })
+      if (mode === 'global') {
+        await ajustesApi.saveGlobalWhatsappPlantillasBoleta({ reservada, abonada })
+      } else {
+        await ajustesApi.saveVendedorWhatsappPlantillasBoleta({ reservada, abonada })
+      }
       invalidatePlantillasWhatsappCache()
-      setReservada(data.reservada)
-      setAbonada(data.abonada)
-      setMsg('Plantillas guardadas')
-      onSaved?.(data)
+      const verificado = await ajustesApi.getWhatsappPlantillasBoleta()
+      setReservada(verificado.reservada)
+      setAbonada(verificado.abonada)
+      setMsg('Plantillas guardadas correctamente')
+      onSaved?.(verificado)
     } catch (e: unknown) {
+      setMsgEsError(true)
       setMsg(e instanceof Error ? e.message : 'Error al guardar')
     } finally {
       setGuardando(false)
@@ -81,7 +91,11 @@ export default function PlantillasWhatsappBoleta({ mode, initial, onSaved }: Pro
         >
           {guardando ? 'Guardando…' : 'Guardar plantillas'}
         </button>
-        {msg && <span className="text-sm text-slate-600">{msg}</span>}
+        {msg && (
+          <span className={`text-sm font-medium ${msgEsError ? 'text-red-600' : 'text-emerald-700'}`}>
+            {msg}
+          </span>
+        )}
       </div>
     </section>
   )
