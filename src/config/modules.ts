@@ -32,13 +32,6 @@ export const APP_MODULES: AppModule[] = [
     roles: ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'],
   },
   {
-    id: 'recordatorios',
-    label: 'Recordatorios',
-    href: '/recordatorios',
-    matchPrefixes: ['/recordatorios'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'],
-  },
-  {
     id: 'seguimiento-clientes',
     label: 'Seguimiento Clientes',
     href: '/seguimiento-clientes',

@@ -47,7 +47,9 @@ export interface SeguimientoListResponse {
 }
 
 export type EstadoBoleta = 'todas' | 'RESERVADA' | 'ABONADA' | 'PAGADA'
-export type FiltroNotificado = 'todos' | 'si' | 'no'
+export type FiltroContactado = 'todos' | 'si' | 'no'
+/** @deprecated usar FiltroContactado */
+export type FiltroNotificado = FiltroContactado
 
 class SeguimientoClientesApiService {
   private getAuthHeaders() {
@@ -71,7 +73,8 @@ class SeguimientoClientesApiService {
     limit?: number
     search?: string
     estadoBoleta?: EstadoBoleta
-    notificado?: FiltroNotificado
+    contactado?: FiltroContactado
+    notificado?: FiltroContactado
     rifaId?: string
     lineaVentaId?: string
     abonoMin?: number
@@ -82,7 +85,8 @@ class SeguimientoClientesApiService {
     if (params.limit)                   q.set('limit',        String(params.limit))
     if (params.search)                  q.set('search',       params.search)
     if (params.estadoBoleta)            q.set('estadoBoleta', params.estadoBoleta)
-    if (params.notificado)              q.set('notificado',   params.notificado)
+    const contactado = params.contactado ?? params.notificado
+    if (contactado)                       q.set('contactado', contactado)
     if (params.rifaId)                  q.set('rifaId',       params.rifaId)
     if (params.lineaVentaId)            q.set('lineaVentaId', params.lineaVentaId)
     if (params.abonoMin !== undefined)  q.set('abonoMin',     String(params.abonoMin))

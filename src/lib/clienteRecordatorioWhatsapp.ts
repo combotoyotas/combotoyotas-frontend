@@ -35,11 +35,21 @@ const fmtCop = (value: number) =>
   }).format(value)
 
 /** WhatsApp con plantilla de Ajustes (módulo Clientes / recordatorios por cliente). */
+type BoletaPachaInput = {
+  estado?: string
+  numeros?: number[]
+  numero: number
+  rifa_nombre?: string
+}
+
 export async function generarWhatsappClienteRecordatorio(input: {
   clienteId: string
   nombre?: string
   telefono: string
   deuda_total?: number
+  /** Si viene del módulo seguimiento, evita otra llamada al API de cliente. */
+  boletasPendientes?: BoletaPachaInput[]
+  proyectoNombre?: string
 }): Promise<string | null> {
   const tel = normalizarTelefono(input.telefono)
   if (!tel || tel.length < 7) return null
@@ -52,21 +62,33 @@ export async function generarWhatsappClienteRecordatorio(input: {
   let proyecto = nombreProyecto('proyecto')
   let deuda = input.deuda_total ?? 0
 
-  try {
-    const response = await clienteApi.getClienteDetalle(input.clienteId)
-    const { rifas, rifa_actual, resumen } = response.data
-    if (rifa_actual?.nombre) proyecto = nombreProyecto(rifa_actual.nombre)
-    else if (rifas[0]?.rifa_nombre) proyecto = nombreProyecto(rifas[0].rifa_nombre)
-    if (resumen?.total_deuda != null) deuda = resumen.total_deuda
+  if (input.boletasPendientes?.length) {
+    if (input.proyectoNombre) proyecto = nombreProyecto(input.proyectoNombre)
+  }
 
-    const rifasActivas = rifas.filter((r: RifaConBoletas) => r.rifa_estado === 'ACTIVA')
-    rifasActivas.forEach((rifa: RifaConBoletas) => {
-      rifa.boletas
+  try {
+    if (input.boletasPendientes?.length) {
+      input.boletasPendientes
         .filter((b) => b.estado === 'RESERVADA' || b.estado === 'ABONADA')
         .forEach((b) => {
           pachas.push(formatBoletaNumeros(b.numeros, b.numero))
         })
-    })
+    } else {
+      const response = await clienteApi.getClienteDetalle(input.clienteId)
+      const { rifas, rifa_actual, resumen } = response.data
+      if (rifa_actual?.nombre) proyecto = nombreProyecto(rifa_actual.nombre)
+      else if (rifas[0]?.rifa_nombre) proyecto = nombreProyecto(rifas[0].rifa_nombre)
+      if (resumen?.total_deuda != null) deuda = resumen.total_deuda
+
+      const rifasActivas = rifas.filter((r: RifaConBoletas) => r.rifa_estado === 'ACTIVA')
+      rifasActivas.forEach((rifa: RifaConBoletas) => {
+        rifa.boletas
+          .filter((b) => b.estado === 'RESERVADA' || b.estado === 'ABONADA')
+          .forEach((b) => {
+            pachas.push(formatBoletaNumeros(b.numeros, b.numero))
+          })
+      })
+    }
   } catch {
     /* datos del listado */
   }

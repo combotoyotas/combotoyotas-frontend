@@ -6,12 +6,12 @@ import {
   ClienteSeguimiento,
   BoletaSeguimiento,
   EstadoBoleta,
-  FiltroNotificado,
+  FiltroContactado,
 } from '@/lib/seguimientoClientesApi'
 import { normalizarTelefono } from '@/utils/telefono'
 import { WHATSAPP_MENSAJE_ACTIVO } from '@/config/features'
 import { formatBoletaNumeros } from '@/utils/formatBoletaNumeros'
-import { mensajeRecordatorioPendiente } from '@/utils/whatsappMensajes'
+import { generarWhatsappClienteRecordatorio } from '@/lib/clienteRecordatorioWhatsapp'
 import { ajustesApi, type LineaVentaItem } from '@/lib/ajustesApi'
 
 /* ─── helpers ─────────────────────────────────────────────────────────────── */
@@ -81,19 +81,6 @@ function lineaEtiquetaBoleta(b: BoletaSeguimiento): string {
   return `${venta}${abonosExtra.length ? ` · abonos: ${abonosExtra.join(', ')}` : ''}`
 }
 
-/* ─── Generar URL WhatsApp con mensaje de estado de cuenta ──────────────── */
-function generarUrlWhatsAppSeguimiento(cliente: ClienteSeguimiento): string | null {
-  const telCompleto = normalizarTelefono(cliente.telefono)
-  if (!telCompleto || telCompleto.length < 7) return null
-
-  const nombre = cliente.nombre || 'Cliente'
-  const pendientes = cliente.boletas.filter(b => b.estado === 'RESERVADA' || b.estado === 'ABONADA')
-  const pachas = pendientes.map(b => formatBoletaNumeros(b.numeros, b.numero))
-  const msg = mensajeRecordatorioPendiente({ nombre, pachas })
-
-  return `https://wa.me/${telCompleto}?text=${encodeURIComponent(msg)}`
-}
-
 /* ─── Fila de boleta ─────────────────────────────────────────────────────── */
 function FilaBoleta({ b }: { b: BoletaSeguimiento }) {
   const pct = b.precio_boleta > 0
@@ -156,16 +143,11 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
   onContactoRegistrado: (clienteId: string, total: number, ultimo: string) => void
 }) {
   const [expandida, setExpandida]       = useState(false)
-  const [registrando, setRegistrando]   = useState(false)
-  const [enviandoWA, setEnviandoWA]     = useState(false)
+  const [contactando, setContactando]   = useState(false)
   const [numeroCopiado, setNumeroCopiado] = useState(false)
   const [contactos, setContactos]       = useState({
     total:  cliente.total_contactos  ?? 0,
     ultimo: cliente.ultimo_contacto  ?? null as string | null,
-  })
-  const [whatsappState, setWhatsappState] = useState({
-    total:  cliente.total_whatsapp  ?? 0,
-    ultimo: cliente.ultimo_whatsapp ?? null as string | null,
   })
 
   const totalDeuda = cliente.boletas.reduce(
@@ -185,24 +167,31 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
   const lineasResumen = lineasDelCliente(cliente)
   const ultimaCompra = ultimaCompraCliente(cliente)
 
-  const telNorm = normalizarTelefono(cliente.telefono)
-  const waUrl = telNorm ? `https://wa.me/${telNorm}` : null
   const telefonoParaCopiar = (cliente.telefono || '').trim()
+  const puedeWhatsApp = WHATSAPP_MENSAJE_ACTIVO && Boolean(normalizarTelefono(cliente.telefono))
 
-  const handleContactar = async (e: React.MouseEvent) => {
+  const handleContactarWhatsApp = async (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (registrando) return
-    setRegistrando(true)
+    if (contactando || !puedeWhatsApp) return
+    setContactando(true)
     try {
+      const url = await generarWhatsappClienteRecordatorio({
+        clienteId: cliente.cliente_id,
+        nombre: cliente.nombre,
+        telefono: cliente.telefono,
+        deuda_total: totalDeuda,
+        boletasPendientes: cliente.boletas,
+        proyectoNombre: cliente.boletas.find((b) => b.rifa_nombre)?.rifa_nombre,
+      })
+      if (!url) return
+      window.open(url, '_blank', 'noopener,noreferrer')
       const res = await seguimientoClientesApi.registrarContacto(cliente.cliente_id)
-      const newTotal  = res.total_contactos
-      const newUltimo = res.ultimo_contacto
-      setContactos({ total: newTotal, ultimo: newUltimo })
-      onContactoRegistrado(cliente.cliente_id, newTotal, newUltimo)
+      setContactos({ total: res.total_contactos, ultimo: res.ultimo_contacto })
+      onContactoRegistrado(cliente.cliente_id, res.total_contactos, res.ultimo_contacto)
     } catch {
-      // silencioso — no rompe la UI
+      /* silencioso */
     } finally {
-      setRegistrando(false)
+      setContactando(false)
     }
   }
 
@@ -226,23 +215,6 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
     }
   }
 
-  const handleNotificarWhatsApp = async (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (enviandoWA) return
-    const url = generarUrlWhatsAppSeguimiento(cliente)
-    if (!url) return
-    setEnviandoWA(true)
-    try {
-      window.open(url, '_blank')
-      const res = await seguimientoClientesApi.registrarWhatsapp(cliente.cliente_id)
-      setWhatsappState({ total: res.total_whatsapp, ultimo: res.ultimo_whatsapp })
-    } catch {
-      // silencioso
-    } finally {
-      setEnviandoWA(false)
-    }
-  }
-
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       {/* ── Cabecera del cliente ── */}
@@ -260,20 +232,6 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
           <p className="font-semibold text-slate-800 text-sm truncate">{cliente.nombre}</p>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-slate-500 text-xs">{cliente.telefono || '—'}</span>
-            {WHATSAPP_MENSAJE_ACTIVO && waUrl && (
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={e => e.stopPropagation()}
-                className="inline-flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-medium"
-              >
-                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                </svg>
-                WhatsApp
-              </a>
-            )}
             {telefonoParaCopiar && (
               <button
                 type="button"
@@ -332,97 +290,47 @@ function TarjetaCliente({ cliente, onContactoRegistrado }: {
           )}
         </div>
 
-        {/* WhatsApp seguimiento (estado independiente) */}
-        <div className="flex flex-col items-end gap-1 shrink-0 min-w-[130px]">
-          {whatsappState.total === 0 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-400 border border-slate-200">
-              💬 Sin notificar WA
+        {/* Contacto WhatsApp (único canal) */}
+        <div className="flex flex-col items-end gap-1.5 shrink-0 min-w-[150px]">
+          {contactos.total === 0 ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-amber-50 text-amber-800 border border-amber-200">
+              Sin contactar
             </span>
           ) : (
             <div className="text-right">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-green-100 text-green-700 border border-green-200">
-                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                </svg>
-                {whatsappState.total}x WA enviado
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-teal-100 text-teal-800 border border-teal-200">
+                Contactado
               </span>
               <p className="text-slate-400 text-xs mt-0.5 leading-tight">
-                último: {fmtDateTime(whatsappState.ultimo)}
+                {contactos.total > 1 ? `${contactos.total} veces · ` : ''}
+                último: {fmtDateTime(contactos.ultimo)}
               </p>
             </div>
           )}
-          {WHATSAPP_MENSAJE_ACTIVO && (
-          <button
-            onClick={handleNotificarWhatsApp}
-            disabled={enviandoWA || !normalizarTelefono(cliente.telefono)}
-            className="mt-0.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium
-              bg-green-600 hover:bg-green-700 text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Notificar por WhatsApp (estado independiente)"
-          >
-            {enviandoWA ? (
-              <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
-              </svg>
-            ) : (
-              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-              </svg>
-            )}
-            {enviandoWA ? 'Enviando…' : 'Notificar WA'}
-          </button>
-          )}
-        </div>
-
-        {/* Recordatorio + contacto */}
-        <div className="flex flex-col items-end gap-1.5 shrink-0 min-w-[140px]">
-          {/* Recordatorios (sistema existente) */}
-          {cliente.total_notificaciones === 0 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-500 border border-slate-200">
-              🔕 Sin notificar
-            </span>
-          ) : (
-            <div className="text-right">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-violet-100 text-violet-700 border border-violet-200">
-                🔔 {cliente.total_notificaciones}x notificado
-              </span>
-              <p className="text-slate-400 text-xs mt-0.5 leading-tight">
-                último: {fmtDateTime(cliente.ultima_notificacion)}
-              </p>
-            </div>
-          )}
-
-          {/* Contacto seguimiento (nuevo) */}
-          <div className="flex flex-col items-end gap-0.5">
-            {contactos.total === 0 ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-400 border border-slate-200">
-                📵 No contactado
-              </span>
-            ) : (
-              <div className="text-right">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-teal-100 text-teal-700 border border-teal-200">
-                  📞 {contactos.total}x contactado
-                </span>
-                <p className="text-slate-400 text-xs mt-0.5 leading-tight">
-                  último: {fmtDateTime(contactos.ultimo)}
-                </p>
-              </div>
-            )}
+          {puedeWhatsApp ? (
             <button
-              onClick={handleContactar}
-              disabled={registrando}
-              className="mt-0.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium
-                bg-teal-600 hover:bg-teal-700 text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              type="button"
+              onClick={handleContactarWhatsApp}
+              disabled={contactando}
+              className="mt-0.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold
+                bg-green-600 hover:bg-green-700 text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              title="Abre WhatsApp con la plantilla de recordatorio (Ajustes) y marca como contactado"
             >
-              {registrando ? (
-                <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+              {contactando ? (
+                <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                 </svg>
-              ) : '📞'}
-              {registrando ? 'Registrando…' : 'Marcar contactado'}
+              ) : (
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+                </svg>
+              )}
+              {contactando ? 'Abriendo…' : 'Contactar por WhatsApp'}
             </button>
-          </div>
+          ) : (
+            <span className="text-[10px] text-slate-400 text-right">Sin teléfono válido</span>
+          )}
         </div>
 
         {/* Última compra + líneas */}
@@ -615,7 +523,7 @@ export default function SeguimientoClientes() {
   // Filtros
   const [search, setSearch]               = useState('')
   const [estadoBoleta, setEstadoBoleta]   = useState<EstadoBoleta>('todas')
-  const [notificado, setNotificado]       = useState<FiltroNotificado>('todos')
+  const [contactado, setContactado]       = useState<FiltroContactado>('todos')
   const [abonoMin, setAbonoMin]           = useState(0)
   const [abonoMax, setAbonoMax]           = useState(ABONO_MAX)
   const [lineaVentaId, setLineaVentaId]   = useState('')
@@ -642,7 +550,7 @@ export default function SeguimientoClientes() {
     p = 1,
     s = search,
     eb = estadoBoleta,
-    nt = notificado,
+    ct = contactado,
     amin = abonoMin,
     amax = abonoMax,
     lineaId = lineaVentaId,
@@ -655,7 +563,7 @@ export default function SeguimientoClientes() {
         limit: 20,
         search: s,
         estadoBoleta: eb,
-        notificado:   nt,
+        contactado:   ct,
         abonoMin: eb === 'ABONADA' ? amin : undefined,
         abonoMax: eb === 'ABONADA' ? amax : undefined,
         lineaVentaId: lineaId || undefined,
@@ -669,7 +577,7 @@ export default function SeguimientoClientes() {
     } finally {
       setLoading(false)
     }
-  }, [search, estadoBoleta, notificado, abonoMin, abonoMax, lineaVentaId])
+  }, [search, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId])
 
   // Carga inicial
   useEffect(() => { fetchData(1) }, [])
@@ -679,7 +587,7 @@ export default function SeguimientoClientes() {
     setSearch(v)
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(
-      () => fetchData(1, v, estadoBoleta, notificado, abonoMin, abonoMax, lineaVentaId),
+      () => fetchData(1, v, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId),
       400
     )
   }
@@ -689,23 +597,23 @@ export default function SeguimientoClientes() {
     // reset slider when leaving ABONADA
     const min = 0, max = ABONO_MAX
     if (v !== 'ABONADA') { setAbonoMin(min); setAbonoMax(max) }
-    fetchData(1, search, v, notificado, min, max, lineaVentaId)
+    fetchData(1, search, v, contactado, min, max, lineaVentaId)
   }
 
-  const handleNotificado = (v: FiltroNotificado) => {
-    setNotificado(v)
+  const handleContactado = (v: FiltroContactado) => {
+    setContactado(v)
     fetchData(1, search, estadoBoleta, v, abonoMin, abonoMax, lineaVentaId)
   }
 
   const handleSliderCommit = (min: number, max: number) => {
     setAbonoMin(min)
     setAbonoMax(max)
-    fetchData(1, search, estadoBoleta, notificado, min, max, lineaVentaId)
+    fetchData(1, search, estadoBoleta, contactado, min, max, lineaVentaId)
   }
 
   const handleLineaChange = (v: string) => {
     setLineaVentaId(v)
-    fetchData(1, search, estadoBoleta, notificado, abonoMin, abonoMax, v)
+    fetchData(1, search, estadoBoleta, contactado, abonoMin, abonoMax, v)
   }
 
   const handlePage = (p: number) => fetchData(p)
@@ -757,19 +665,20 @@ export default function SeguimientoClientes() {
             ))}
           </div>
 
-          {/* Notificado */}
+          {/* Contactado */}
           <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
-            {(['todos', 'si', 'no'] as FiltroNotificado[]).map(n => (
+            {(['todos', 'si', 'no'] as FiltroContactado[]).map((n) => (
               <button
                 key={n}
-                onClick={() => handleNotificado(n)}
+                type="button"
+                onClick={() => handleContactado(n)}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  notificado === n
-                    ? 'bg-white text-violet-700 shadow-sm font-semibold'
+                  contactado === n
+                    ? 'bg-white text-teal-700 shadow-sm font-semibold'
                     : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {n === 'todos' ? 'Todos' : n === 'si' ? '🔔 Notificados' : '🔕 Sin notificar'}
+                {n === 'todos' ? 'Todos' : n === 'si' ? 'Contactados' : 'Sin contactar'}
               </button>
             ))}
           </div>
@@ -848,7 +757,7 @@ export default function SeguimientoClientes() {
                   onClick={() => {
                     setAbonoMin(0)
                     setAbonoMax(ABONO_MAX)
-                    fetchData(1, search, estadoBoleta, notificado, 0, ABONO_MAX, lineaVentaId)
+                    fetchData(1, search, estadoBoleta, contactado, 0, ABONO_MAX, lineaVentaId)
                   }}
                   className="ml-auto text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1"
                 >

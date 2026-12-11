@@ -68,12 +68,6 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     roles: ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'],
   },
   {
-    href: '/recordatorios',
-    label: 'Recordatorios',
-    description: 'Pagos pendientes por WhatsApp',
-    roles: ['SUPER_ADMIN', 'ADMIN', 'VENDEDOR'],
-  },
-  {
     href: '/ganadores',
     label: 'Ganadores',
     description: 'Asignar boletas ganadoras',
