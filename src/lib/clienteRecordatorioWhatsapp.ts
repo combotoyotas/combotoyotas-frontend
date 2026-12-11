@@ -59,11 +59,16 @@ export async function generarWhatsappClienteRecordatorio(input: {
   const nombre = nombreCompleto.split(/\s+/)[0] || 'amigo/a'
 
   let pachas: string[] = []
-  let proyecto = nombreProyecto('proyecto')
+  let proyecto = nombreProyecto('')
   let deuda = input.deuda_total ?? 0
 
   if (input.boletasPendientes?.length) {
-    if (input.proyectoNombre) proyecto = nombreProyecto(input.proyectoNombre)
+    if (input.proyectoNombre) {
+      proyecto = nombreProyecto(input.proyectoNombre)
+    } else {
+      const rifaNombre = input.boletasPendientes.find((b) => b.rifa_nombre)?.rifa_nombre
+      if (rifaNombre) proyecto = nombreProyecto(rifaNombre)
+    }
   }
 
   try {

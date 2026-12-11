@@ -16,9 +16,18 @@ const fmt = (value: number) =>
     maximumFractionDigits: 0,
   }).format(value)
 
-/** Evita mostrar la palabra «rifa» en nombres de proyecto hacia el cliente */
+/** Nombre de proyecto hacia el cliente (solo marca Combo Toyotas; sin textos legacy). */
 export function nombreProyecto(nombre: string): string {
-  return (nombre || 'proyecto')
+  const raw = (nombre || '').trim()
+  if (
+    !raw ||
+    /\bdoradas?\b/i.test(raw) ||
+    /\bnmax\b/i.test(raw) ||
+    /\biphone\b/i.test(raw)
+  ) {
+    return BRAND_NAME
+  }
+  return raw
     .replace(/\bRIFAS\b/g, 'PROYECTO')
     .replace(/\bRIFA\b/g, 'PROYECTO')
     .replace(/\brifas\b/gi, 'proyecto')
@@ -78,30 +87,35 @@ function bloquePago(): string {
   return getMediosDePagoTexto()
 }
 
-/** Recordatorio amigable de pago antes del sorteo (módulo recordatorios y seguimiento) */
+/**
+ * @deprecated Usar `generarWhatsappClienteRecordatorio` (plantilla de Ajustes por vendedor/admin).
+ * Fallback sin premios legacy (NMAX / iPhone / rifas doradas).
+ */
 export function mensajeRecordatorioPendiente(opts: {
   nombre: string
-  /** Cada ítem es un par/número formateado, ej. "#0010 · #4486" */
   pachas: string[]
 }): string {
-  const nombre = (opts.nombre || 'amigo/a').trim()
+  const primerNombre = (opts.nombre || 'amigo/a').trim().split(/\s+/)[0] || 'amigo/a'
   const pachas = opts.pachas.filter(Boolean)
 
-  let msg = `👋 ¡Hola! ${nombre}\n\n`
-  msg += `Te recordamos que este sábado juega nuestra rifa de ${BRAND_NAME} ✨\n\n`
-  msg += `La NMAX 2027 0 km\n`
-  msg += `Y el iPhone 17 Pro Max con el número invertido\n\n`
-
+  let pachasLinea = ''
   if (pachas.length === 1) {
-    msg += `${nombre}, tu boleta es ${pachas[0]}, recuerda cancelarla en su totalidad para que puedas participar en el sorteo. 🙌\n\n`
+    pachasLinea = `Tu boleta es ${pachas[0]}, recuerda cancelarla en su totalidad para participar en los sorteos. 🙌`
   } else if (pachas.length > 1) {
-    msg += `${nombre}, tus boletas son ${pachas.join(' y ')}, recuerda cancelarlas en su totalidad para que puedas participar en el sorteo. 🙌\n\n`
+    pachasLinea = `Tus boletas son ${pachas.join(' y ')}, recuerda cancelarlas en su totalidad para participar en los sorteos. 🙌`
   } else {
-    msg += `${nombre}, recuerda cancelar tus boletas en su totalidad para que puedas participar en el sorteo. 🙌\n\n`
+    pachasLinea =
+      'Recuerda cancelar tus boletas en su totalidad para participar en los sorteos. 🙌'
   }
 
-  msg += `¡No dejes pasar tu oportunidad! 🍀💛`
-  return msg
+  return (
+    `👋 ¡Hola! ${primerNombre}\n\n` +
+    `Te recordamos tu participación en *${BRAND_NAME}* con *Lotería de Boyacá* ✨\n\n` +
+    `🎯 *Premio anticipado:* $20.000.000 — 12 de diciembre\n` +
+    `🚙 *Gran sorteo:* combo Toyota — 26 de diciembre\n\n` +
+    `${pachasLinea}\n\n` +
+    `¡No dejes pasar tu oportunidad! 🍀💛`
+  )
 }
 
 /** Línea de detalle por boleta/pacha para recordatorios */
