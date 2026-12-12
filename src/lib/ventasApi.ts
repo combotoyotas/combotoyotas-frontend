@@ -139,7 +139,8 @@ class VentasApiService {
   async bloquearBoleta(
     boletaId: string,
     tiempoBloqueo = 15,
-    numeroPrincipal?: number | null
+    numeroPrincipal?: number | null,
+    reservaTokenRenovar?: string | null
   ) {
     return this.request<BoletaBloqueada>(
       `/boletas/${boletaId}/block`,
@@ -148,6 +149,9 @@ class VentasApiService {
         body: JSON.stringify({
           tiempo_bloqueo: tiempoBloqueo,
           ...(numeroPrincipal != null ? { numero_principal: numeroPrincipal } : {}),
+          ...(reservaTokenRenovar?.trim()
+            ? { reserva_token: reservaTokenRenovar.trim() }
+            : {}),
         })
       }
     )

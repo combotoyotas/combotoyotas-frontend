@@ -113,6 +113,7 @@ export default function DialogoReserva({
         },
         boletas: boletas.map((b) => ({
           id: b.id,
+          ...(b.reserva_token ? { reserva_token: b.reserva_token } : {}),
           ...(b.numero_principal != null
             ? { numero_principal: b.numero_principal }
             : {}),
