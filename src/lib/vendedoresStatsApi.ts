@@ -216,9 +216,18 @@ function getAuthHeaders() {
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`)
-  return data
+  let data: { message?: string; error?: string; details?: { message?: string }[] }
+  try {
+    data = await res.json()
+  } catch {
+    if (!res.ok) throw new Error(`Error del servidor (HTTP ${res.status})`)
+    throw new Error('Respuesta inválida del servidor')
+  }
+  if (!res.ok) {
+    const detail = data.details?.[0]?.message
+    throw new Error(data.message || detail || data.error || `HTTP ${res.status}`)
+  }
+  return data as T
 }
 
 function buildQuery(params: Record<string, string | undefined>) {

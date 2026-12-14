@@ -476,8 +476,16 @@ export default function VendedoresStatsPage() {
                       {v.rol === 'VENDEDOR' && (
                         <>
                           <div>
-                            <dt className="text-slate-400">Por cobrar</dt>
-                            <dd className="font-semibold text-rose-700">
+                            <dt className="text-slate-400">
+                              {(v.cuenta_global?.por_cobrar ?? 0) < 0 ? 'Saldo a favor' : 'Por cobrar'}
+                            </dt>
+                            <dd
+                              className={`font-semibold ${
+                                (v.cuenta_global?.por_cobrar ?? 0) < 0
+                                  ? 'text-indigo-700'
+                                  : 'text-rose-700'
+                              }`}
+                            >
                               {fmtMoney(v.cuenta_global?.por_cobrar ?? 0)}
                             </dd>
                           </div>
@@ -556,7 +564,13 @@ export default function VendedoresStatsPage() {
                         </td>
                         {grupo === 'VENDEDORES' && (
                           <>
-                            <td className="px-3 py-2 text-right font-medium text-rose-600 tabular-nums">
+                            <td
+                              className={`px-3 py-2 text-right font-medium tabular-nums ${
+                                (v.cuenta_global?.por_cobrar ?? 0) < 0
+                                  ? 'text-indigo-700'
+                                  : 'text-rose-600'
+                              }`}
+                            >
                               {fmtMoney(v.cuenta_global?.por_cobrar ?? 0)}
                             </td>
                             <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">

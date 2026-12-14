@@ -79,6 +79,8 @@ class SeguimientoClientesApiService {
     lineaVentaId?: string
     abonoMin?: number
     abonoMax?: number
+    /** Solo clientes con exactamente esta cantidad de boletas (según filtros activos). */
+    cantidadBoletas?: number
   }): Promise<SeguimientoListResponse> {
     const q = new URLSearchParams()
     if (params.page)                    q.set('page',         String(params.page))
@@ -91,6 +93,9 @@ class SeguimientoClientesApiService {
     if (params.lineaVentaId)            q.set('lineaVentaId', params.lineaVentaId)
     if (params.abonoMin !== undefined)  q.set('abonoMin',     String(params.abonoMin))
     if (params.abonoMax !== undefined)  q.set('abonoMax',     String(params.abonoMax))
+    if (params.cantidadBoletas !== undefined) {
+      q.set('cantidadBoletas', String(params.cantidadBoletas))
+    }
 
     const res = await fetch(`${API_BASE_URL}/api/reportes/seguimiento-clientes?${q}`, {
       headers: this.getAuthHeaders(),

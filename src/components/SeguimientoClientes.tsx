@@ -533,6 +533,7 @@ export default function SeguimientoClientes() {
   const [abonoMin, setAbonoMin]           = useState(0)
   const [abonoMax, setAbonoMax]           = useState(ABONO_MAX)
   const [lineaVentaId, setLineaVentaId]   = useState('')
+  const [cantidadBoletas, setCantidadBoletas] = useState('')
   const [lineasOpciones, setLineasOpciones] = useState<LineaVentaItem[]>([])
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -560,10 +561,14 @@ export default function SeguimientoClientes() {
     amin = abonoMin,
     amax = abonoMax,
     lineaId = lineaVentaId,
+    cantBoletas = cantidadBoletas,
   ) => {
     try {
       setLoading(true)
       setError(null)
+      const n = parseInt(cantBoletas, 10)
+      const cantidad =
+        Number.isFinite(n) && n >= 1 ? n : undefined
       const res = await seguimientoClientesApi.getSeguimiento({
         page:  p,
         limit: 20,
@@ -573,6 +578,7 @@ export default function SeguimientoClientes() {
         abonoMin: eb === 'ABONADA' ? amin : undefined,
         abonoMax: eb === 'ABONADA' ? amax : undefined,
         lineaVentaId: lineaId || undefined,
+        cantidadBoletas: cantidad,
       })
       setClientes(res.clientes)
       setTotal(res.paginacion.total)
@@ -583,7 +589,7 @@ export default function SeguimientoClientes() {
     } finally {
       setLoading(false)
     }
-  }, [search, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId])
+  }, [search, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId, cantidadBoletas])
 
   // Carga inicial
   useEffect(() => { fetchData(1) }, [])
@@ -593,7 +599,17 @@ export default function SeguimientoClientes() {
     setSearch(v)
     if (searchTimer.current) clearTimeout(searchTimer.current)
     searchTimer.current = setTimeout(
-      () => fetchData(1, v, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId),
+      () =>
+        fetchData(
+          1,
+          v,
+          estadoBoleta,
+          contactado,
+          abonoMin,
+          abonoMax,
+          lineaVentaId,
+          cantidadBoletas
+        ),
       400
     )
   }
@@ -603,23 +619,29 @@ export default function SeguimientoClientes() {
     // reset slider when leaving ABONADA
     const min = 0, max = ABONO_MAX
     if (v !== 'ABONADA') { setAbonoMin(min); setAbonoMax(max) }
-    fetchData(1, search, v, contactado, min, max, lineaVentaId)
+    fetchData(1, search, v, contactado, min, max, lineaVentaId, cantidadBoletas)
   }
 
   const handleContactado = (v: FiltroContactado) => {
     setContactado(v)
-    fetchData(1, search, estadoBoleta, v, abonoMin, abonoMax, lineaVentaId)
+    fetchData(1, search, estadoBoleta, v, abonoMin, abonoMax, lineaVentaId, cantidadBoletas)
   }
 
   const handleSliderCommit = (min: number, max: number) => {
     setAbonoMin(min)
     setAbonoMax(max)
-    fetchData(1, search, estadoBoleta, contactado, min, max, lineaVentaId)
+    fetchData(1, search, estadoBoleta, contactado, min, max, lineaVentaId, cantidadBoletas)
   }
 
   const handleLineaChange = (v: string) => {
     setLineaVentaId(v)
-    fetchData(1, search, estadoBoleta, contactado, abonoMin, abonoMax, v)
+    fetchData(1, search, estadoBoleta, contactado, abonoMin, abonoMax, v, cantidadBoletas)
+  }
+
+  const handleCantidadBoletas = (value: string) => {
+    const digits = value.replace(/\D/g, '').slice(0, 3)
+    setCantidadBoletas(digits)
+    fetchData(1, search, estadoBoleta, contactado, abonoMin, abonoMax, lineaVentaId, digits)
   }
 
   const handlePage = (p: number) => fetchData(p)
@@ -692,7 +714,50 @@ export default function SeguimientoClientes() {
         </div>
 
         {/* Filtro por línea de venta */}
-        <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 border-t border-slate-100 pt-3">
+        <div className="mt-3 flex flex-col gap-3 border-t border-slate-100 pt-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 shrink-0">
+              Boletas por cliente
+            </span>
+            <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleCantidadBoletas('')}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
+                  !cantidadBoletas
+                    ? 'bg-white text-indigo-700 shadow-sm font-semibold'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Todas
+              </button>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => handleCantidadBoletas(String(n))}
+                  className={`min-w-[2rem] px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
+                    cantidadBoletas === String(n)
+                      ? 'bg-white text-indigo-700 shadow-sm font-semibold'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={cantidadBoletas}
+              onChange={(e) => handleCantidadBoletas(e.target.value)}
+              placeholder="Nº"
+              aria-label="Cantidad de boletas por cliente"
+              className="w-14 min-h-[40px] px-2 py-2 text-sm text-center font-semibold border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            />
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <label className="sr-only" htmlFor="filtro-linea-seguimiento">
             Línea de venta
           </label>
@@ -724,6 +789,7 @@ export default function SeguimientoClientes() {
             )}
             Actualizar
           </button>
+          </div>
         </div>
 
         {/* Conteo */}
@@ -746,6 +812,12 @@ export default function SeguimientoClientes() {
                   </em>
                 </>
               )}
+              {cantidadBoletas && (
+                <>
+                  {' '}
+                  · <em>{cantidadBoletas}</em> boleta{cantidadBoletas === '1' ? '' : 's'} por cliente
+                </>
+              )}
             </span>
           )}
         </div>
@@ -763,7 +835,7 @@ export default function SeguimientoClientes() {
                   onClick={() => {
                     setAbonoMin(0)
                     setAbonoMax(ABONO_MAX)
-                    fetchData(1, search, estadoBoleta, contactado, 0, ABONO_MAX, lineaVentaId)
+                    fetchData(1, search, estadoBoleta, contactado, 0, ABONO_MAX, lineaVentaId, cantidadBoletas)
                   }}
                   className="ml-auto text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1"
                 >
