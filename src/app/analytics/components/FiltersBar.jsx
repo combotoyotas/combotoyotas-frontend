@@ -229,6 +229,7 @@ export default function FiltersBar({
             {[
               { tipo: 'TODOS', label: 'Todos' },
               { tipo: 'OFICINA', label: 'Oficina' },
+              { tipo: 'CANAL_VENDEDORES', label: 'Todos vendedores' },
               { tipo: 'ADMINS', label: 'Todos admins' },
               { tipo: 'ADMIN', label: 'Un admin' },
               { tipo: 'VENDEDOR', label: 'Vendedor' },
@@ -329,6 +330,8 @@ export default function FiltersBar({
             <p className="text-xs text-slate-400 leading-relaxed">
               {personFilter.tipo === 'OFICINA'
                 ? 'Solo canal oficina: panel (admin y superadmin), página web y abonos registrados allí — todo en un solo recaudo, sin vendedores.'
+                : personFilter.tipo === 'CANAL_VENDEDORES'
+                  ? 'Solo canal vendedores: ventas y abonos atribuidos a vendedores (todos), sin panel ni página web.'
                 : personFilter.tipo === 'ADMINS'
                 ? 'Ventas de todos los administradores.'
                 : personFilter.tipo === 'ADMIN'

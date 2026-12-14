@@ -22,7 +22,7 @@ type Vendedor = {
 type Scope = 'global' | 'mis-ventas';
 
 export type PersonFilter = {
-  tipo: 'TODOS' | 'OFICINA' | 'ADMINS' | 'ADMIN' | 'VENDEDOR';
+  tipo: 'TODOS' | 'OFICINA' | 'CANAL_VENDEDORES' | 'ADMINS' | 'ADMIN' | 'VENDEDOR';
   vendedorId: string | null;
 };
 
@@ -57,6 +57,7 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
   const extraFilters = (() => {
     if (!esSuperAdmin || scope !== 'global') return {};
     if (personFilter.tipo === 'OFICINA') return { filtroCanal: 'oficina' };
+    if (personFilter.tipo === 'CANAL_VENDEDORES') return { filtroCanal: 'vendedores' };
     if (personFilter.tipo === 'ADMINS') return { filtroRol: 'ADMINS' };
     if (personFilter.tipo === 'ADMIN' && personFilter.vendedorId) {
       return { vendedorId: personFilter.vendedorId };
@@ -69,6 +70,15 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
 
   const vistaOficinaUnificada =
     esSuperAdmin && scope === 'global' && personFilter.tipo === 'OFICINA';
+
+  const vistaVendedoresUnificada =
+    esSuperAdmin && scope === 'global' && personFilter.tipo === 'CANAL_VENDEDORES';
+
+  const enfocarBoletasMovidas =
+    scope === 'global' &&
+    personFilter.tipo === 'TODOS' &&
+    !vistaOficinaUnificada &&
+    !vistaVendedoresUnificada;
 
   const mostrarLineasVenta =
     scope === 'mis-ventas' ||
@@ -266,6 +276,8 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
               extraFilters={extraFilters}
               showCanalDesglose={esSuperAdmin && scope === 'global' && personFilter.tipo === 'TODOS'}
               vistaOficinaUnificada={vistaOficinaUnificada}
+              vistaVendedoresUnificada={vistaVendedoresUnificada}
+              enfocarBoletasMovidas={enfocarBoletasMovidas}
             />
             {mostrarLineasVenta && (
               <LineasVentaReport
@@ -279,8 +291,9 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
                 <MethodsChart
                   methods={data.metodos_pago}
                   methodsVendedores={data.metodos_pago_vendedores}
-                  separados={!!data.metodos_pago_separados && !vistaOficinaUnificada}
+                  separados={!!data.metodos_pago_separados && !vistaOficinaUnificada && !vistaVendedoresUnificada}
                   soloOficina={vistaOficinaUnificada}
+                  soloVendedores={vistaVendedoresUnificada}
                   vendedoresLiquidaciones={data.finanzas?.vendedores_entregado}
                   serieDiaria={data.serie_diaria}
                   fechaInicio={fechaInicio}
@@ -288,7 +301,12 @@ export default function AnalyticsDashboard({ rifas, scope = 'global', title, esS
                 />
               </div>
               <div className="min-w-0 overflow-hidden">
-                <TicketsChart resumen={data.resumen_boletas} boletasPeriodo={data.boletas_periodo} hayFiltro={!!(fechaInicio && fechaFin)} />
+                <TicketsChart
+                  resumen={data.resumen_boletas}
+                  boletasPeriodo={data.boletas_periodo}
+                  hayFiltro={!!(fechaInicio && fechaFin)}
+                  enfocarMovidas={enfocarBoletasMovidas}
+                />
               </div>
             </div>
           </div>

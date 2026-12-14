@@ -86,6 +86,7 @@ export default function MethodsChart({
   methodsVendedores,
   separados = false,
   soloOficina = false,
+  soloVendedores = false,
   vendedoresLiquidaciones,
   serieDiaria,
   fechaInicio,
@@ -148,6 +149,8 @@ export default function MethodsChart({
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
             {soloOficina
               ? 'Canal oficina unificado (panel, web y superadmin)'
+              : soloVendedores
+                ? 'Canal vendedores (todos los vendedores)'
               : separados
                 ? 'Recaudo oficina (panel + web · registrado por admin)'
                 : periodoLabel}

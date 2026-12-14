@@ -108,6 +108,8 @@ export default function KPISection({
   extraFilters = {},
   showCanalDesglose = false,
   vistaOficinaUnificada = false,
+  vistaVendedoresUnificada = false,
+  enfocarBoletasMovidas = false,
 }) {
   const { finanzas, resumen_boletas, rifa, boletas_periodo, ventas_periodo, filtro_aplicado, desglose_canal } = data;
   const dc = showCanalDesglose ? desglose_canal : null;
@@ -127,15 +129,14 @@ export default function KPISection({
   const reservadasGlobal = Number(resumen_boletas?.reservadas) || 0;
   const abonadasGlobal = Number(resumen_boletas?.abonadas) || 0;
   const disponibles = Number(resumen_boletas?.disponibles) || 0;
-  const anuladasGlobal = Number(resumen_boletas?.anuladas) || 0;
   const totalBoletas = Number(resumen_boletas?.total_boletas) || 0;
+  const boletasMovidasGlobal =
+    pagadasGlobal + abonadasGlobal + reservadasGlobal;
 
   const bp = boletas_periodo || {};
   const pagadas = hayFiltro ? (Number(bp.pagadas) || 0) : pagadasGlobal;
   const reservadas = hayFiltro ? (Number(bp.reservadas) || 0) : reservadasGlobal;
   const abonadas = hayFiltro ? (Number(bp.abonadas) || 0) : abonadasGlobal;
-  const anuladas = hayFiltro ? (Number(bp.anuladas) || 0) : anuladasGlobal;
-
   const recaudoReal = finanzas.recaudo_real || 0;
   const recaudoOficina = finanzas.recaudo_oficina ?? recaudoReal;
   const recaudoGlobal = finanzas.recaudo_global ?? recaudoOficina + (finanzas.vendedores_entregado ?? 0);
@@ -153,12 +154,33 @@ export default function KPISection({
 
   const totalVentas = Number(ventas_periodo?.total_ventas) || 0;
 
+  const vendidasPeriodo =
+    (Number(bp.pagadas) || 0) +
+    (Number(bp.reservadas) || 0) +
+    (Number(bp.abonadas) || 0);
+
+  const vistaCanalAcotada = vistaOficinaUnificada || vistaVendedoresUnificada;
+  const incluirDisponiblesEnBarra = !enfocarBoletasMovidas;
+  const etiquetaTotalDistribucion = enfocarBoletasMovidas
+    ? hayFiltro
+      ? `${vendidasPeriodo.toLocaleString()} movidas (periodo)`
+      : `${boletasMovidasGlobal.toLocaleString()} movidas`
+    : hayFiltro && showCanalDesglose
+      ? `${vendidasPeriodo.toLocaleString()} movidas (periodo)`
+      : vistaCanalAcotada
+        ? `${totalBoletas.toLocaleString()} total`
+        : `${boletasMovidasGlobal.toLocaleString()} movidas`;
+  const denominadorBarra = Math.max(
+    vistaCanalAcotada ? totalBoletas : enfocarBoletasMovidas ? boletasMovidasGlobal : totalBoletas,
+    1
+  );
+
   const fmt = (n) => `$${Number(n).toLocaleString('es-CO')}`;
 
   const toggle = (id) => setExpandedCard(prev => prev === id ? null : id);
 
   const canalBoletasInline = (key) => {
-    if (!dc?.boletas || vistaOficinaUnificada) return null;
+    if (!dc?.boletas || vistaCanalAcotada) return null;
     const b = dc.boletas;
     return (
       <CanalDesgloseInline
@@ -171,7 +193,7 @@ export default function KPISection({
     );
   };
 
-  const canalVentasInline = dc?.ventas && !vistaOficinaUnificada ? (
+  const canalVentasInline = dc?.ventas && !vistaCanalAcotada ? (
     <CanalDesgloseInline
       pagina={dc.ventas.pagina}
       panel={dc.ventas.panel}
@@ -225,6 +247,11 @@ export default function KPISection({
         {vistaOficinaUnificada && (
           <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 font-medium">
             Solo oficina
+          </span>
+        )}
+        {vistaVendedoresUnificada && (
+          <span className="text-xs bg-cyan-100 text-cyan-900 px-2 py-0.5 font-medium">
+            Solo vendedores
           </span>
         )}
         {precioBoleta > 0 && (
@@ -305,6 +332,25 @@ export default function KPISection({
             expanded={expandedCard === 'recaudo-oficina'}
             onToggle={() => toggle('recaudo-oficina')}
           />
+        ) : vistaVendedoresUnificada ? (
+          <KPICard
+            title="Recaudo vendedores"
+            value={fmt(recaudoReal)}
+            belowValue={
+              <p className="text-[10px] sm:text-xs text-cyan-800/80 mt-0.5">
+                Todos los vendedores — abonos del canal vendedor (sin oficina ni página web).
+              </p>
+            }
+            subtitle={
+              hayFiltro
+                ? `Histórico vendedores: ${fmt(recaudoTotal)}`
+                : 'Abonos confirmados en canal vendedores'
+            }
+            icon="🤝"
+            color="cyan"
+            expanded={expandedCard === 'recaudo-vendedores'}
+            onToggle={() => toggle('recaudo-vendedores')}
+          />
         ) : (
           <KPICard
             title={scope === 'global' && !filtro_aplicado ? 'Recaudo directo' : 'Recaudo Real'}
@@ -316,7 +362,7 @@ export default function KPISection({
             onToggle={() => toggle('recaudo')}
           />
         )}
-        {scope === 'global' && !showCanalDesglose && !vistaOficinaUnificada && (finanzas.vendedores_entregado || finanzas.recaudo_vendedores_liquidaciones || 0) > 0 && (
+        {scope === 'global' && !showCanalDesglose && !vistaCanalAcotada && (finanzas.vendedores_entregado || finanzas.recaudo_vendedores_liquidaciones || 0) > 0 && (
           <KPICard
             title="Ingreso vendedores"
             value={fmt(finanzas.vendedores_entregado ?? finanzas.recaudo_vendedores_liquidaciones ?? 0)}
@@ -332,7 +378,7 @@ export default function KPISection({
             <KPICard
               title="Proyección Total"
               value={fmt(finanzas.proyeccion_total)}
-              subtitle={`${totalBoletas.toLocaleString()} boletas × ${fmt(precioBoleta)}`}
+              subtitle={`${(Number(rifa?.total_boletas) || totalBoletas).toLocaleString()} boletas × ${fmt(precioBoleta)}`}
               icon="📊"
               color="blue"
               expanded={expandedCard === 'proyeccion'}
@@ -458,42 +504,35 @@ export default function KPISection({
           <span className="text-xs sm:text-sm font-medium text-slate-600 break-words">
             Distribución de Boletas {hayFiltro ? '(estado actual global)' : ''}
           </span>
-          <span className="text-xs text-slate-400 shrink-0">{totalBoletas.toLocaleString()} total</span>
+          <span className="text-xs text-slate-400 shrink-0">{etiquetaTotalDistribucion}</span>
         </div>
         <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden flex">
           {pagadasGlobal > 0 && (
             <div
               className="bg-emerald-500 h-full transition-all duration-500"
-              style={{ width: `${(pagadasGlobal / totalBoletas) * 100}%` }}
+              style={{ width: `${(pagadasGlobal / denominadorBarra) * 100}%` }}
               title={`Pagadas: ${pagadasGlobal}`}
             />
           )}
           {abonadasGlobal > 0 && (
             <div
               className="bg-purple-500 h-full transition-all duration-500"
-              style={{ width: `${(abonadasGlobal / totalBoletas) * 100}%` }}
+              style={{ width: `${(abonadasGlobal / denominadorBarra) * 100}%` }}
               title={`Abonadas: ${abonadasGlobal}`}
             />
           )}
           {reservadasGlobal > 0 && (
             <div
               className="bg-amber-400 h-full transition-all duration-500"
-              style={{ width: `${(reservadasGlobal / totalBoletas) * 100}%` }}
+              style={{ width: `${(reservadasGlobal / denominadorBarra) * 100}%` }}
               title={`Reservadas: ${reservadasGlobal}`}
             />
           )}
-          {disponibles > 0 && (
+          {incluirDisponiblesEnBarra && disponibles > 0 && (
             <div
               className="bg-slate-200 h-full transition-all duration-500"
-              style={{ width: `${(disponibles / totalBoletas) * 100}%` }}
+              style={{ width: `${(disponibles / denominadorBarra) * 100}%` }}
               title={`Disponibles: ${disponibles}`}
-            />
-          )}
-          {anuladasGlobal > 0 && (
-            <div
-              className="bg-rose-400 h-full transition-all duration-500"
-              style={{ width: `${(anuladasGlobal / totalBoletas) * 100}%` }}
-              title={`Anuladas: ${anuladasGlobal}`}
             />
           )}
         </div>
@@ -501,8 +540,9 @@ export default function KPISection({
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Pagadas ({pagadasGlobal})</span>
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span> Abonadas ({abonadasGlobal})</span>
           <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Reservadas ({reservadasGlobal})</span>
-          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300"></span> Disponibles ({disponibles})</span>
-          {anuladasGlobal > 0 && <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Anuladas ({anuladasGlobal})</span>}
+          {incluirDisponiblesEnBarra && (
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300"></span> Disponibles ({disponibles})</span>
+          )}
         </div>
       </div>
     </div>
