@@ -110,6 +110,8 @@ export interface LiquidacionRow {
   created_at: string
   registrado_por_nombre?: string
   rifa_nombre?: string | null
+  anulada_at?: string | null
+  anulada_por_nombre?: string | null
 }
 
 export interface VendedorClienteRow {
@@ -265,6 +267,17 @@ export const vendedoresStatsApi = {
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     })
+    return handleResponse(res)
+  },
+
+  async anularLiquidacion(
+    vendedorId: string,
+    liquidacionId: string
+  ): Promise<{ success: boolean; data: LiquidacionRow; message?: string }> {
+    const res = await fetch(
+      `${API_BASE_URL}/api/vendedores-stats/${vendedorId}/liquidaciones/${liquidacionId}/anular`,
+      { method: 'POST', headers: getAuthHeaders() }
+    )
     return handleResponse(res)
   },
 

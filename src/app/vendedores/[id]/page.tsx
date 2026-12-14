@@ -13,6 +13,7 @@ import { rifaApi } from '@/lib/rifaApi'
 import { boletaApi } from '@/lib/boletaApi'
 import BoletaCuadricula, { CuadriculaBoleta } from '@/components/BoletaCuadricula'
 import type { Rifa } from '@/types/rifa'
+import { formatearInputPesos, parsearInputPesos } from '@/utils/formatPesos'
 
 const BOLETA_NUM_WIDTH = 5
 
@@ -69,6 +70,7 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
   const [liqMonto, setLiqMonto] = useState('')
   const [liqNotas, setLiqNotas] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [anulandoId, setAnulandoId] = useState(null as string | null)
   const [busqueda, setBusqueda] = useState('')
   const [rifasCuadricula, setRifasCuadricula] = useState([] as Rifa[])
   const [rifaCuadriculaId, setRifaCuadriculaId] = useState('')
@@ -79,6 +81,9 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
   const esVendedor = data?.vendedor?.rol === 'VENDEDOR'
 
   const porCobrar = data?.resumen?.por_cobrar_global ?? data?.cuenta_global?.por_cobrar ?? 0
+  const liqMontoNum = parsearInputPesos(liqMonto)
+  const saldoTrasEntrega =
+    liqMontoNum > 0 ? Math.round(porCobrar) - Math.round(liqMontoNum) : null
   const desgloseCuenta = data?.cuenta_global?.desglose
 
   const termino = busqueda.trim().toLowerCase()
@@ -216,12 +221,32 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
     }
   }, [authorized, area, esVendedor, rifaCuadriculaId, id])
 
+  const anularEntrega = async (liquidacionId: string, monto: number) => {
+    if (
+      !window.confirm(
+        `¿Anular esta entrega de ${fmtMoney(monto)}? El saldo por cobrar se recalculará.`
+      )
+    ) {
+      return
+    }
+    setAnulandoId(liquidacionId)
+    setError(null)
+    try {
+      await vendedoresStatsApi.anularLiquidacion(id, liquidacionId)
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error anulando entrega')
+    } finally {
+      setAnulandoId(null)
+    }
+  }
+
   const registrarEntrega = async () => {
     setGuardando(true)
     setError(null)
     try {
       await vendedoresStatsApi.registrarLiquidacion(id, {
-        monto: Number(liqMonto),
+        monto: parsearInputPesos(liqMonto),
         notas: liqNotas || undefined,
       })
       setLiqMonto('')
@@ -337,8 +362,12 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                   }`}
                 >
                   Cuenta y entregas
-                  {porCobrar > 0 && (
-                    <span className="ml-2 text-xs font-bold text-rose-600">{fmtMoney(porCobrar)}</span>
+                  {porCobrar !== 0 && (
+                    <span
+                      className={`ml-2 text-xs font-bold ${porCobrar < 0 ? 'text-indigo-600' : 'text-rose-600'}`}
+                    >
+                      {fmtMoney(porCobrar)}
+                    </span>
                   )}
                 </button>
               </div>
@@ -390,7 +419,17 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
               )}
 
               <div className="grid grid-cols-2 gap-3 mt-4 max-w-md">
-                <StatBox label="Por cobrar" value={fmtMoney(porCobrar)} tone="rose" large />
+                <StatBox
+                  label={porCobrar < 0 ? 'Saldo a favor (vendedor)' : 'Por cobrar'}
+                  value={fmtMoney(porCobrar)}
+                  tone={porCobrar < 0 ? 'indigo' : 'rose'}
+                  large
+                  hint={
+                    porCobrar < 0
+                      ? 'Entregó más de lo debido; el valor negativo es dinero a favor del vendedor.'
+                      : undefined
+                  }
+                />
                 <StatBox
                   label="Entregado"
                   value={fmtMoney(data.resumen.entregado_global ?? data.cuenta_global?.entregado ?? 0)}
@@ -408,22 +447,53 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
               <div className="p-4 flex flex-col lg:flex-row gap-4 lg:items-end">
                 <div className="flex-1">
                   <label className="text-xs font-medium text-slate-600">Monto entregado</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={liqMonto}
-                    onChange={(e) => setLiqMonto(e.target.value)}
-                    className="mt-1 w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm"
-                    placeholder="Ej. 105000"
-                  />
+                  <div className="mt-1 flex rounded-lg border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500/40 focus-within:border-emerald-400">
+                    <span className="px-3 py-2.5 bg-slate-50 text-slate-500 text-sm border-r border-slate-200 shrink-0">
+                      $
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={liqMonto}
+                      onChange={(e) =>
+                        setLiqMonto(formatearInputPesos(parsearInputPesos(e.target.value)))
+                      }
+                      className="flex-1 px-3 py-2.5 text-sm outline-none tabular-nums"
+                      placeholder="0"
+                    />
+                  </div>
+                  {saldoTrasEntrega != null && (
+                    <p
+                      className={`text-xs mt-2 font-medium ${
+                        saldoTrasEntrega < 0 ? 'text-indigo-700' : 'text-slate-600'
+                      }`}
+                    >
+                      {saldoTrasEntrega < 0 ? (
+                        <>
+                          Tras registrar: saldo a favor del vendedor{' '}
+                          <span className="font-bold">{fmtMoney(saldoTrasEntrega)}</span>
+                        </>
+                      ) : saldoTrasEntrega === 0 ? (
+                        <>Tras registrar: cuenta saldada ($ 0)</>
+                      ) : (
+                        <>
+                          Tras registrar quedará por cobrar{' '}
+                          <span className="font-bold text-rose-700">{fmtMoney(saldoTrasEntrega)}</span>
+                        </>
+                      )}
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2 mt-2">
                     <button
                       type="button"
-                      onClick={() => setLiqMonto(String(Math.round(porCobrar)))}
+                      onClick={() =>
+                        setLiqMonto(formatearInputPesos(Math.max(0, Math.round(porCobrar))))
+                      }
                       disabled={porCobrar <= 0}
                       className="text-xs px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 disabled:opacity-40"
                     >
-                      Saldo completo ({fmtMoney(porCobrar)})
+                      Saldo completo ({fmtMoney(Math.max(0, porCobrar))})
                     </button>
                   </div>
                 </div>
@@ -438,7 +508,7 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                 </div>
                 <button
                   type="button"
-                  disabled={guardando || !liqMonto || Number(liqMonto) <= 0}
+                  disabled={guardando || liqMontoNum <= 0}
                   onClick={registrarEntrega}
                   className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg disabled:opacity-50 shrink-0"
                 >
@@ -462,19 +532,52 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                         <th className="px-4 py-2 text-right">Monto</th>
                         <th className="px-4 py-2 text-left">Notas</th>
                         <th className="px-4 py-2 text-left">Registró</th>
+                        <th className="px-4 py-2 text-right">Acción</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {data.liquidaciones.map((l) => (
-                        <tr key={l.id} className="border-t border-slate-100">
-                          <td className="px-4 py-2 whitespace-nowrap">{fmtDate(l.created_at)}</td>
-                          <td className="px-4 py-2 text-right font-semibold text-emerald-700">
-                            {fmtMoney(Number(l.monto))}
-                          </td>
-                          <td className="px-4 py-2 text-slate-600">{l.notas || '—'}</td>
-                          <td className="px-4 py-2 text-slate-500">{l.registrado_por_nombre || '—'}</td>
-                        </tr>
-                      ))}
+                      {data.liquidaciones.map((l) => {
+                        const anulada = Boolean(l.anulada_at)
+                        return (
+                          <tr
+                            key={l.id}
+                            className={`border-t border-slate-100 ${anulada ? 'bg-slate-50 opacity-75' : ''}`}
+                          >
+                            <td className="px-4 py-2 whitespace-nowrap">
+                              {fmtDate(l.created_at)}
+                              {anulada && (
+                                <span className="block text-[10px] text-rose-600 font-medium mt-0.5">
+                                  Anulada {fmtDate(l.anulada_at!)}
+                                  {l.anulada_por_nombre ? ` · ${l.anulada_por_nombre}` : ''}
+                                </span>
+                              )}
+                            </td>
+                            <td
+                              className={`px-4 py-2 text-right font-semibold ${
+                                anulada ? 'text-slate-400 line-through' : 'text-emerald-700'
+                              }`}
+                            >
+                              {fmtMoney(Number(l.monto))}
+                            </td>
+                            <td className="px-4 py-2 text-slate-600">{l.notas || '—'}</td>
+                            <td className="px-4 py-2 text-slate-500">{l.registrado_por_nombre || '—'}</td>
+                            <td className="px-4 py-2 text-right">
+                              {anulada ? (
+                                <span className="text-xs text-slate-400">—</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={anulandoId === l.id || guardando}
+                                  onClick={() => anularEntrega(l.id, Number(l.monto))}
+                                  className="text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-40"
+                                >
+                                  {anulandoId === l.id ? 'Anulando…' : 'Anular'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -907,7 +1010,7 @@ function StatBox({
 }: {
   label: string
   value: string
-  tone: 'rose' | 'emerald' | 'amber' | 'slate' | 'purple'
+  tone: 'rose' | 'emerald' | 'amber' | 'slate' | 'purple' | 'indigo'
   large?: boolean
   hint?: string
 }) {
@@ -917,6 +1020,7 @@ function StatBox({
     amber: 'border-amber-200 bg-amber-50/80 text-amber-900',
     slate: 'border-slate-200 bg-slate-50 text-slate-800',
     purple: 'border-purple-200 bg-purple-50/80 text-purple-800',
+    indigo: 'border-indigo-200 bg-indigo-50/80 text-indigo-900',
   }
   return (
     <div className={`rounded-xl border p-3 ${tones[tone]}`}>
