@@ -215,10 +215,21 @@ export default function ClienteSearch({
         return
       }
 
-      // Llamar al callback con el cliente creado
-      // Seleccionar automáticamente el cliente recién creado
+      const nombreForm = clienteNuevo.nombre.trim()
+      if (
+        nombreForm &&
+        nuevoCliente.nombre.trim().toLowerCase() !== nombreForm.toLowerCase()
+      ) {
+        setError(
+          `Se reutilizó otra ficha (“${nuevoCliente.nombre}”). Si es un cliente nuevo, usa cédula distinta o contacta soporte.`
+        )
+        return
+      }
+
       onClienteSelected({
         ...nuevoCliente,
+        nombre: nuevoCliente.nombre?.trim() || nombreForm,
+        telefono: nuevoCliente.telefono?.trim() || clienteNuevo.telefono.trim(),
         direccion: nuevoCliente.direccion?.trim() || payload.direccion || undefined,
       })
 
@@ -680,7 +691,10 @@ export default function ClienteSearch({
                   type="tel"
                   inputMode="tel"
                   value={clienteNuevo.telefono}
-                  onChange={(e) => setClienteNuevo({ ...clienteNuevo, telefono: e.target.value })}
+                  onChange={(e) => {
+                    setSimilaresOcultos(false)
+                    setClienteNuevo({ ...clienteNuevo, telefono: e.target.value })
+                  }}
                   className={inputClass}
                   placeholder="300 123 4567"
                 />
