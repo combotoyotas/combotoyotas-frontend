@@ -55,8 +55,14 @@ function GestionarAbonosPage() {
   const [ventaConBoletaId, setVentaConBoletaId] = useState<string | null>(null)
 
   const [clienteSeleccionado, setClienteSeleccionado] = useState<Cliente | null>(null)
+  const [esAdminOficina, setEsAdminOficina] = useState(false)
 
   const clienteActivo = clienteSeleccionado || clienteDeBoleta
+
+  useEffect(() => {
+    const rol = String(readUserRolFromStorage() || '').toUpperCase()
+    setEsAdminOficina(rol === 'ADMIN')
+  }, [])
 
   const volverVentas = () => router.push('/ventas')
   const volverDashboard = () => router.push('/mis-reportes')
@@ -210,6 +216,12 @@ function GestionarAbonosPage() {
       </header>
 
       <main className="max-w-5xl space-y-6">
+        {esAdminOficina && (
+          <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+            Como administrador solo puedes cobrar <strong>ventas de oficina</strong>. Las boletas vendidas
+            o en inventario de un vendedor las debe cobrar ese vendedor.
+          </p>
+        )}
 
         {/* Selector de modo de búsqueda */}
         {!clienteActivo && (
