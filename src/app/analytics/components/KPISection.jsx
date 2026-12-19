@@ -111,7 +111,16 @@ export default function KPISection({
   vistaVendedoresUnificada = false,
   enfocarBoletasMovidas = false,
 }) {
-  const { finanzas, resumen_boletas, rifa, boletas_periodo, ventas_periodo, filtro_aplicado, desglose_canal } = data;
+  const {
+    finanzas,
+    resumen_boletas,
+    rifa,
+    boletas_periodo,
+    ventas_periodo,
+    filtro_aplicado,
+    desglose_canal,
+    cuenta_entrega: cuentaEntrega,
+  } = data;
   const dc = showCanalDesglose ? desglose_canal : null;
   const [expandedCard, setExpandedCard] = useState(null);
   const [showVentasModal, setShowVentasModal] = useState(false);
@@ -145,6 +154,12 @@ export default function KPISection({
 
   const vendedoresEntregado = finanzas.vendedores_entregado ?? finanzas.recaudo_vendedores ?? 0;
   const vendedoresPorCobrar = finanzas.vendedores_por_cobrar ?? 0;
+
+  const cuentaProyecto = cuentaEntrega?.proyecto;
+  const cuentaPeriodo = cuentaEntrega?.periodo;
+  const porCobrarOrg = Number(cuentaProyecto?.por_cobrar ?? vendedoresPorCobrar) || 0;
+  const entregadoOrg = Number(cuentaProyecto?.entregado ?? vendedoresEntregado) || 0;
+  const parteOrg = Number(cuentaProyecto?.parte_organizacion ?? finanzas.vendedores_debe_organizacion) || 0;
 
   const dineroPagedas = pagadas * precioBoleta;
   const dineroReservadas = reservadas * precioBoleta;
@@ -260,6 +275,81 @@ export default function KPISection({
           </span>
         )}
       </div>
+
+      {scope === 'mis-ventas' && cuentaProyecto && (
+        <section className="bg-gradient-to-br from-cyan-50 via-white to-emerald-50 border border-cyan-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-cyan-900 uppercase tracking-wide">
+                Cuenta con la organización
+              </h2>
+              <p className="text-xs text-slate-600 mt-1 max-w-2xl">
+                Mismas cifras que ve el super admin en Cuentas y entregas: lo generado en pagadas y abonadas
+                (menos tu comisión), menos las entregas ya registradas.
+              </p>
+            </div>
+            <span className="text-[10px] sm:text-xs font-medium text-cyan-800 bg-cyan-100/80 px-2 py-1 rounded-lg shrink-0">
+              Proyecto: histórico
+            </span>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
+            <div className="bg-white border border-emerald-200 rounded-xl p-3 sm:p-4">
+              <p className="text-xs text-slate-500">Ya entregado</p>
+              <p className="text-lg sm:text-2xl font-semibold text-emerald-700 mt-1 tabular-nums">
+                {fmt(entregadoOrg)}
+              </p>
+              <p className="text-[10px] text-slate-500 mt-1">Entregas registradas por super admin</p>
+            </div>
+            <div
+              className={`bg-white border rounded-xl p-3 sm:p-4 ${
+                porCobrarOrg < 0 ? 'border-indigo-200' : 'border-rose-200'
+              }`}
+            >
+              <p className="text-xs text-slate-500">
+                {porCobrarOrg < 0 ? 'Saldo a favor (tuyo)' : 'Debo entregar'}
+              </p>
+              <p
+                className={`text-lg sm:text-2xl font-semibold mt-1 tabular-nums ${
+                  porCobrarOrg < 0 ? 'text-indigo-700' : 'text-rose-700'
+                }`}
+              >
+                {fmt(Math.abs(porCobrarOrg))}
+              </p>
+              <p className="text-[10px] text-slate-500 mt-1">
+                {porCobrarOrg < 0
+                  ? 'Entregaste más de lo debido en este proyecto.'
+                  : 'Pendiente por entregar a la organización.'}
+              </p>
+            </div>
+            <div className="col-span-2 lg:col-span-1 bg-white border border-slate-200 rounded-xl p-3 sm:p-4">
+              <p className="text-xs text-slate-500">Parte organización (generado)</p>
+              <p className="text-lg sm:text-2xl font-semibold text-slate-800 mt-1 tabular-nums">
+                {fmt(parteOrg)}
+              </p>
+              <p className="text-[10px] text-slate-500 mt-1">
+                Pagadas {cuentaEntrega?.comision_porcentaje_pagada ?? '—'}% vendedor · abonadas{' '}
+                {cuentaEntrega?.comision_porcentaje_abono ?? '—'}%
+              </p>
+            </div>
+          </div>
+          {hayFiltro && cuentaPeriodo && (
+            <div className="mt-3 text-[11px] sm:text-xs text-slate-600 bg-white/70 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap gap-x-4 gap-y-1">
+              <span>
+                En el periodo — generado: <strong>{fmt(cuentaPeriodo.parte_organizacion)}</strong>
+              </span>
+              <span>
+                entregado: <strong className="text-emerald-700">{fmt(cuentaPeriodo.entregado)}</strong>
+              </span>
+              <span>
+                saldo:{' '}
+                <strong className={cuentaPeriodo.por_cobrar < 0 ? 'text-indigo-700' : 'text-rose-700'}>
+                  {fmt(cuentaPeriodo.por_cobrar)}
+                </strong>
+              </span>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 min-w-0">
         {scope === 'mis-ventas' && misGanancias != null && (
