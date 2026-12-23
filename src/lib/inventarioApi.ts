@@ -356,11 +356,14 @@ class InventarioApi {
   async descargarInventarioPdf(
     rifaId: string,
     vendedorId: string,
-    nombreVendedor: string
+    nombreVendedor: string,
+    options?: { soloDisponibles?: boolean }
   ): Promise<void> {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    const q =
+      options?.soloDisponibles === true ? '?solo_disponibles=1' : ''
     const res = await this.fetchWithTimeout(
-      `${BASE}/rifa/${rifaId}/vendedor/${vendedorId}/pdf`,
+      `${BASE}/rifa/${rifaId}/vendedor/${vendedorId}/pdf${q}`,
       {
         headers: {
           ...(token && { Authorization: `Bearer ${token}` }),
@@ -388,7 +391,8 @@ class InventarioApi {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `inventario-${slug || 'vendedor'}.pdf`
+    const suffix = options?.soloDisponibles ? '-solo-disponibles' : ''
+    a.download = `inventario-${slug || 'vendedor'}${suffix}.pdf`
     a.rel = 'noopener'
     document.body.appendChild(a)
     a.click()

@@ -34,6 +34,7 @@ export default function VerBoletasPage() {
   const [userId, setUserId] = useState<string | null>(null)
   const [userNombre, setUserNombre] = useState('')
   const [descargandoInventario, setDescargandoInventario] = useState(false)
+  const [pdfSoloDisponibles, setPdfSoloDisponibles] = useState(false)
   const [offlineMode, setOfflineMode] = useState(false)
   const [offlineSavedAt, setOfflineSavedAt] = useState<number | null>(null)
   const router = useRouter()
@@ -185,7 +186,9 @@ export default function VerBoletasPage() {
     setDescargandoInventario(true)
     setError(null)
     try {
-      await inventarioApi.descargarInventarioPdf(selectedRifa, userId, userNombre)
+      await inventarioApi.descargarInventarioPdf(selectedRifa, userId, userNombre, {
+        soloDisponibles: userRole === 'ADMIN' ? pdfSoloDisponibles : undefined,
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo descargar el inventario')
     } finally {
@@ -311,7 +314,23 @@ export default function VerBoletasPage() {
           </div>
 
           {selectedRifa && puedePdfInventario && !offlineMode && (
-            <div className="mt-4 pt-4 border-t border-slate-100">
+            <div className="mt-4 pt-4 border-t border-slate-100 space-y-3">
+              {userRole === 'ADMIN' && (
+                <label className="flex items-start gap-3 cursor-pointer max-w-lg">
+                  <input
+                    type="checkbox"
+                    checked={pdfSoloDisponibles}
+                    onChange={(e) => setPdfSoloDisponibles(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="text-sm text-slate-700">
+                    <span className="font-medium">Solo boletas disponibles</span>
+                    <span className="block text-xs text-slate-500 mt-0.5">
+                      En el PDF no aparecen reservadas, abonadas ni canceladas (sin celdas verdes).
+                    </span>
+                  </span>
+                </label>
+              )}
               <button
                 type="button"
                 onClick={descargarInventarioPdf}
@@ -321,11 +340,15 @@ export default function VerBoletasPage() {
                 <svg className="w-5 h-5 shrink-0 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                {descargandoInventario ? 'Generando PDF…' : 'Descargar inventario'}
+                {descargandoInventario
+                  ? 'Generando PDF…'
+                  : userRole === 'ADMIN' && pdfSoloDisponibles
+                    ? 'Descargar inventario (solo disponibles)'
+                    : 'Descargar inventario'}
               </button>
-              <p className="text-xs text-slate-500 mt-2">
+              <p className="text-xs text-slate-500">
                 {userRole === 'ADMIN'
-                  ? 'PDF del pool de oficina (boletas sin asignar a vendedor). La lista y la cuadrícula muestran todo el proyecto.'
+                  ? 'PDF del pool de oficina (sin asignar a vendedor). Desmarcado: incluye ocupadas en verde como antes.'
                   : 'Mismo reporte PDF que en inventario por vendedor (tus boletas asignadas en este proyecto).'}
               </p>
             </div>
