@@ -490,7 +490,7 @@ export default function BoletaList({
 
   const showConsultaExterna =
     !offlineMode &&
-    userRole === 'VENDEDOR' &&
+    (userRole === 'VENDEDOR' || userRole === 'ADMIN') &&
     searchMode === 'boleta' &&
     searchNumeroParsed != null &&
     filteredBoletas.length === 0 &&

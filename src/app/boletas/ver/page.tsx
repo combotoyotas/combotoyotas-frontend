@@ -325,7 +325,7 @@ export default function VerBoletasPage() {
               </button>
               <p className="text-xs text-slate-500 mt-2">
                 {userRole === 'ADMIN'
-                  ? 'Mismo formato PDF que los vendedores: cuadrícula del pool libre (boletas sin asignar a vendedor).'
+                  ? 'PDF del pool de oficina (boletas sin asignar a vendedor). La lista y la cuadrícula muestran todo el proyecto.'
                   : 'Mismo reporte PDF que en inventario por vendedor (tus boletas asignadas en este proyecto).'}
               </p>
             </div>

@@ -216,7 +216,13 @@ export default function BoletasCuadriculaPage() {
           <BoletaCuadricula
             boletas={boletas}
             rifaNombre={rifaNombre ?? rifas.find((r) => r.id === selectedRifa)?.nombre}
-            vendedorNombre={userRole === 'VENDEDOR' ? userName : null}
+            vendedorNombre={
+              userRole === 'VENDEDOR'
+                ? userName
+                : userRole === 'ADMIN'
+                  ? 'Vista completa del proyecto'
+                  : null
+            }
             loading={loading || loadingGrid}
             readOnly={isVendedor && offlineMode}
           />

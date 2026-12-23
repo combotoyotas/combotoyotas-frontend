@@ -9,6 +9,9 @@ import { Cliente } from '@/types/ventas'
 import { ventasApi } from '@/lib/ventasApi'
 import ListaVentasPendientes from '@/components/ventas/ListaVentasPendientes'
 import { formatBoletaNumeros, sanitizeBoletaSearchDigits } from '@/utils/formatBoletaNumeros'
+import BoletaConsultaExternaPanel from '@/components/boletas/BoletaConsultaExternaPanel'
+import type { BoletaBusquedaExterna } from '@/lib/boletaConsultaBusqueda'
+import { rifaApi } from '@/lib/rifaApi'
 
 interface ResultadoBusquedaBoleta {
   boleta_buscada: number
@@ -56,6 +59,10 @@ function GestionarAbonosPage() {
 
   const [clienteSeleccionado, setClienteSeleccionado] = useState<Cliente | null>(null)
   const [esAdminOficina, setEsAdminOficina] = useState(false)
+  const [consultaInformativa, setConsultaInformativa] = useState<BoletaBusquedaExterna | null>(null)
+  const [consultaInformativaLoading, setConsultaInformativaLoading] = useState(false)
+  const [consultaInformativaNotFound, setConsultaInformativaNotFound] = useState(false)
+  const [consultaNumero, setConsultaNumero] = useState<number | null>(null)
 
   const clienteActivo = clienteSeleccionado || clienteDeBoleta
 
@@ -94,6 +101,12 @@ function GestionarAbonosPage() {
       setBoletaBuscadaNum(null)
       setBoletaBuscadaNumeros(null)
       setVentaConBoletaId(null)
+      setConsultaInformativa(null)
+      setConsultaInformativaNotFound(false)
+      setConsultaInformativaLoading(false)
+      setConsultaNumero(null)
+
+      const esAdmin = String(readUserRolFromStorage() || '').toUpperCase() === 'ADMIN'
 
       try {
         const response = await ventasApi.buscarBoletaParaAbono(num, options?.rifaId)
@@ -101,6 +114,31 @@ function GestionarAbonosPage() {
 
         if (!data.encontrada) {
           setErrorBusqueda(data.mensaje || 'Boleta no encontrada o sin saldo pendiente')
+          if (esAdmin) {
+            setConsultaNumero(num)
+            setConsultaInformativaLoading(true)
+            try {
+              let rifaIdConsulta = options?.rifaId
+              if (!rifaIdConsulta) {
+                const rifasRes = await rifaApi.getRifasOperativas()
+                const rifaActiva =
+                  rifasRes.data.find((r) => r.estado === 'ACTIVA') || rifasRes.data[0]
+                rifaIdConsulta = rifaActiva?.id
+              }
+              if (rifaIdConsulta) {
+                const consulta = await ventasApi.buscarBoletaPorNumero(rifaIdConsulta, num)
+                if (consulta.data) {
+                  setConsultaInformativa(consulta.data as BoletaBusquedaExterna)
+                } else {
+                  setConsultaInformativaNotFound(true)
+                }
+              }
+            } catch {
+              setConsultaInformativaNotFound(true)
+            } finally {
+              setConsultaInformativaLoading(false)
+            }
+          }
           return
         }
 
@@ -177,6 +215,10 @@ function GestionarAbonosPage() {
     setVentaConBoletaId(null)
     setErrorBusqueda(null)
     setClienteSeleccionado(null)
+    setConsultaInformativa(null)
+    setConsultaInformativaNotFound(false)
+    setConsultaInformativaLoading(false)
+    setConsultaNumero(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -218,8 +260,8 @@ function GestionarAbonosPage() {
       <main className="max-w-5xl space-y-6">
         {esAdminOficina && (
           <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
-            Como administrador solo puedes cobrar <strong>ventas de oficina</strong>. Las boletas vendidas
-            o en inventario de un vendedor las debe cobrar ese vendedor.
+            Puedes cobrar ventas hechas por <strong>cualquier admin</strong> (oficina). No puedes abonar
+            boletas vendidas o en inventario de un <strong>vendedor</strong>; esas las cobra el vendedor.
           </p>
         )}
 
@@ -289,6 +331,15 @@ function GestionarAbonosPage() {
                           <p className="text-amber-700 text-xs mt-1">Solo boletas reservadas o con saldo pendiente aparecen aquí.</p>
                         </div>
                       </div>
+                    )}
+
+                    {esAdminOficina && errorBusqueda && boletaBuscadaNum == null && consultaNumero != null && (
+                      <BoletaConsultaExternaPanel
+                        loading={consultaInformativaLoading}
+                        notFound={consultaInformativaNotFound}
+                        numeroBuscado={consultaNumero}
+                        data={consultaInformativa}
+                      />
                     )}
 
                     {/* Varios clientes con la misma boleta (distintas rifas) */}

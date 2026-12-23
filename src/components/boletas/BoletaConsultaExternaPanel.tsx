@@ -54,10 +54,10 @@ export default function BoletaConsultaExternaPanel({
     <div className="rounded-xl border border-violet-200 bg-violet-50/80 shadow-sm overflow-hidden">
       <div className="px-4 py-3 border-b border-violet-100 bg-white/60">
         <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
-          Boleta fuera de tu listado
+          Consulta de boleta
         </p>
         <p className="text-sm text-slate-600 mt-0.5">
-          Este número existe en el proyecto pero no está en tu inventario asignado.
+          Ubicación en inventario y estado (vendedor asignado, cliente si aplica).
         </p>
       </div>
       <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-4 py-4 text-sm">
