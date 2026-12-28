@@ -28,6 +28,8 @@ export default function BoletaPrintPage() {
             venta_vendedor_info: boleta.venta_vendedor_info,
             vendedor_info: boleta.vendedor_info,
             vendedor_nombre: boleta.vendedor_nombre,
+            vendedor_telefono:
+              boleta.vendedor_info?.telefono ?? boleta.venta_vendedor_info?.telefono ?? null,
           })
         : null,
     [boleta]
