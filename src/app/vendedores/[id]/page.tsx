@@ -32,6 +32,12 @@ const fmtDate = (s: string | null) =>
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
 
+function defaultRifaId(list: Rifa[]) {
+  if (!list.length) return ''
+  const activa = list.find((r) => String(r.estado || '').toUpperCase() === 'ACTIVA')
+  return activa?.id ?? list[0].id
+}
+
 const ESTADO_BADGE: Record<string, string> = {
   PAGADA: 'bg-emerald-100 text-emerald-700',
   ABONADA: 'bg-blue-100 text-blue-700',
@@ -72,19 +78,28 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
   const [guardando, setGuardando] = useState(false)
   const [anulandoId, setAnulandoId] = useState(null as string | null)
   const [busqueda, setBusqueda] = useState('')
+  const [rifasProyecto, setRifasProyecto] = useState([] as Rifa[])
+  const [rifaCuentaId, setRifaCuentaId] = useState(() => sp.get('rifaId') || '')
   const [rifasCuadricula, setRifasCuadricula] = useState([] as Rifa[])
   const [rifaCuadriculaId, setRifaCuadriculaId] = useState('')
   const [cuadriculaBoletas, setCuadriculaBoletas] = useState([] as CuadriculaBoleta[])
   const [loadingCuadricula, setLoadingCuadricula] = useState(false)
   const [mostrarContrasena, setMostrarContrasena] = useState(false)
+  const [telefonoBoleta, setTelefonoBoleta] = useState('')
+  const [guardandoTelefono, setGuardandoTelefono] = useState(false)
 
   const esVendedor = data?.vendedor?.rol === 'VENDEDOR'
 
-  const porCobrar = data?.resumen?.por_cobrar_global ?? data?.cuenta_global?.por_cobrar ?? 0
+  useEffect(() => {
+    setTelefonoBoleta(data?.vendedor?.telefono ?? '')
+  }, [data?.vendedor?.telefono])
+
+  const porCobrar =
+    data?.cuenta_rifa?.por_cobrar ?? data?.resumen?.por_cobrar ?? data?.cuenta?.por_cobrar ?? 0
   const liqMontoNum = parsearInputPesos(liqMonto)
   const saldoTrasEntrega =
     liqMontoNum > 0 ? Math.round(porCobrar) - Math.round(liqMontoNum) : null
-  const desgloseCuenta = data?.cuenta_global?.desglose
+  const desgloseCuenta = data?.cuenta_rifa?.desglose ?? data?.cuenta?.desglose
 
   const termino = busqueda.trim().toLowerCase()
 
@@ -154,10 +169,16 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
   }, [router])
 
   const load = async () => {
+    if (!rifaCuentaId) return
     setLoading(true)
     setError(null)
     try {
-      const res = await vendedoresStatsApi.detalle(id, fechaInicio || undefined, fechaFin || undefined)
+      const res = await vendedoresStatsApi.detalle(
+        id,
+        fechaInicio || undefined,
+        fechaFin || undefined,
+        rifaCuentaId
+      )
       setData(res)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error cargando datos')
@@ -167,9 +188,26 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
   }
 
   useEffect(() => {
-    if (authorized) load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!authorized) return
+    ;(async () => {
+      try {
+        const res = await rifaApi.getRifas()
+        const lista = res.data || []
+        setRifasProyecto(lista)
+        setRifaCuentaId((prev) => {
+          if (prev && lista.some((r) => r.id === prev)) return prev
+          return defaultRifaId(lista)
+        })
+      } catch {
+        setRifasProyecto([])
+      }
+    })()
   }, [authorized])
+
+  useEffect(() => {
+    if (authorized && rifaCuentaId) load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorized, rifaCuentaId])
 
   useEffect(() => {
     if (!esVendedor && area === 'cuenta') setArea('operacion')
@@ -241,12 +279,34 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
     }
   }
 
+  const guardarTelefonoBoleta = async () => {
+    if (!data?.vendedor?.id) return
+    setGuardandoTelefono(true)
+    setError(null)
+    try {
+      const tel = telefonoBoleta.trim()
+      await vendedoresStatsApi.actualizarUsuario(data.vendedor.id, {
+        telefono: tel || null,
+      })
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Error guardando teléfono')
+    } finally {
+      setGuardandoTelefono(false)
+    }
+  }
+
   const registrarEntrega = async () => {
+    if (!rifaCuentaId) {
+      setError('Selecciona el proyecto de la entrega')
+      return
+    }
     setGuardando(true)
     setError(null)
     try {
       await vendedoresStatsApi.registrarLiquidacion(id, {
         monto: parsearInputPesos(liqMonto),
+        rifa_id: rifaCuentaId,
         notas: liqNotas || undefined,
       })
       setLiqMonto('')
@@ -295,6 +355,31 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
               <div>
                 <div className="text-xl font-semibold text-slate-900">{data.vendedor.nombre}</div>
                 <div className="text-sm text-slate-500">{data.vendedor.email}</div>
+                <div className="mt-3 max-w-sm">
+                  <label className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                    Teléfono en boleta
+                  </label>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    <input
+                      type="tel"
+                      value={telefonoBoleta}
+                      onChange={(e) => setTelefonoBoleta(e.target.value)}
+                      placeholder="3001234567"
+                      className="flex-1 min-w-[10rem] px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={guardandoTelefono}
+                      onClick={() => void guardarTelefonoBoleta()}
+                      className="px-3 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {guardandoTelefono ? 'Guardando…' : 'Guardar'}
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    Sale en la boleta junto al nombre del vendedor.
+                  </p>
+                </div>
                 <div className="mt-1 text-xs text-slate-400">
                   {data.vendedor.rol} · Último login {fmtDate(data.vendedor.ultimo_login)}
                 </div>
@@ -381,8 +466,38 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
 
         {area === 'cuenta' && esVendedor && data && (
           <section className="space-y-4">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-end gap-3">
+              <div className="flex-1">
+                <label className="text-xs font-medium text-slate-500">Proyecto (rifa)</label>
+                <select
+                  value={rifaCuentaId}
+                  onChange={(e) => setRifaCuentaId(e.target.value)}
+                  className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+                >
+                  {rifasProyecto.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nombre}
+                      {r.estado ? ` (${r.estado})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[11px] text-slate-500 sm:max-w-xs">
+                Por cobrar y entregado son solo de este proyecto. Puedes liquidar rifas pasadas aunque haya otra
+                vigente.
+              </p>
+            </div>
+            {(data.entregas_sin_proyecto?.cantidad ?? 0) > 0 && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Hay {data.entregas_sin_proyecto!.cantidad} entrega(s) antigua(s) sin proyecto asignado (
+                {fmtMoney(data.entregas_sin_proyecto!.monto)}). No se restan de esta rifa; los datos no se borraron.
+              </p>
+            )}
             <div className="bg-gradient-to-br from-emerald-50 to-white border border-emerald-200 rounded-2xl p-5 shadow-sm">
-              <h2 className="text-sm font-semibold text-emerald-900 uppercase tracking-wide">Estado de cuenta</h2>
+              <h2 className="text-sm font-semibold text-emerald-900 uppercase tracking-wide">
+                Estado de cuenta
+                {data.rifa?.nombre ? ` · ${data.rifa.nombre}` : ''}
+              </h2>
               <p className="text-xs text-slate-600 mt-1 max-w-2xl">
                 Lo que el vendedor debe entregar a la organización: en pagadas aplica{' '}
                 {Number(data.resumen.comision_porcentaje ?? 0)}% para el vendedor; en abonadas{' '}
@@ -413,7 +528,7 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                     </tbody>
                   </table>
                   <p className="text-[10px] text-slate-500 mt-2">
-                    Histórico global. Solo pagadas y abonadas generan saldo por entregar a la organización.
+                    Cuenta del proyecto seleccionado. Solo pagadas y abonadas generan saldo por entregar.
                   </p>
                 </div>
               )}
@@ -432,7 +547,9 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
                 />
                 <StatBox
                   label="Entregado"
-                  value={fmtMoney(data.resumen.entregado_global ?? data.cuenta_global?.entregado ?? 0)}
+                  value={fmtMoney(
+                    data.resumen.entregado_rifa ?? data.cuenta_rifa?.entregado ?? data.cuenta?.entregado ?? 0
+                  )}
                   tone="emerald"
                   large
                 />
@@ -442,7 +559,9 @@ function VendedorDetallePageContent({ params }: { params: Promise<{ id: string }
             <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-100 bg-slate-50">
                 <h3 className="text-sm font-semibold text-slate-800">Registrar entrega de dinero</h3>
-                <p className="text-xs text-slate-500">Solo super admin · reduce el saldo por cobrar</p>
+                <p className="text-xs text-slate-500">
+                  Solo super admin · se imputa al proyecto: {data.rifa?.nombre || '—'}
+                </p>
               </div>
               <div className="p-4 flex flex-col lg:flex-row gap-4 lg:items-end">
                 <div className="flex-1">

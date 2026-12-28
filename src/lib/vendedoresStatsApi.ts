@@ -4,6 +4,7 @@ export interface VendedorStats {
   id: string
   nombre: string
   email: string
+  telefono?: string | null
   rol: 'SUPER_ADMIN' | 'ADMIN' | 'VENDEDOR' | string
   activo: boolean
   ultimo_login: string | null
@@ -21,7 +22,7 @@ export interface VendedorStats {
   abonos_registrados: number
   abonos_monto: number
   cuenta?: CuentaVendedor | null
-  cuenta_global?: CuentaVendedor | null
+  cuenta_rifa?: CuentaVendedor | null
 }
 
 export interface CuentaLineaDesglose {
@@ -89,9 +90,7 @@ export interface VendedorDetalleResumen {
   cobrado_clientes?: number
   debe_organizacion?: number
   por_cobrar?: number
-  por_cobrar_global?: number
-  debe_organizacion_global?: number
-  entregado_global?: number
+  entregado_rifa?: number
   total_liquidado_periodo?: number
 }
 
@@ -109,6 +108,7 @@ export interface LiquidacionRow {
   notas: string | null
   created_at: string
   registrado_por_nombre?: string
+  rifa_id?: string | null
   rifa_nombre?: string | null
   anulada_at?: string | null
   anulada_por_nombre?: string | null
@@ -181,7 +181,9 @@ export interface VendedorDetalleResponse {
   boletas_libres?: BoletaLibreRow[]
   liquidaciones?: LiquidacionRow[]
   cuenta?: CuentaVendedor | null
-  cuenta_global?: CuentaVendedor | null
+  cuenta_rifa?: CuentaVendedor | null
+  rifa?: { id: string; nombre: string | null }
+  entregas_sin_proyecto?: { cantidad: number; monto: number }
 }
 
 export interface CrearUsuarioPayload {
@@ -240,16 +242,25 @@ function buildQuery(params: Record<string, string | undefined>) {
 }
 
 export const vendedoresStatsApi = {
-  async list(fechaInicio?: string, fechaFin?: string): Promise<ListResponse> {
-    const qs = buildQuery({ fechaInicio, fechaFin })
+  async list(
+    fechaInicio?: string,
+    fechaFin?: string,
+    rifaId?: string
+  ): Promise<ListResponse> {
+    const qs = buildQuery({ fechaInicio, fechaFin, rifaId })
     const res = await fetch(`${API_BASE_URL}/api/vendedores-stats${qs}`, {
       headers: getAuthHeaders(),
     })
     return handleResponse<ListResponse>(res)
   },
 
-  async detalle(id: string, fechaInicio?: string, fechaFin?: string): Promise<VendedorDetalleResponse> {
-    const qs = buildQuery({ fechaInicio, fechaFin })
+  async detalle(
+    id: string,
+    fechaInicio: string | undefined,
+    fechaFin: string | undefined,
+    rifaId: string
+  ): Promise<VendedorDetalleResponse> {
+    const qs = buildQuery({ fechaInicio, fechaFin, rifaId })
     const res = await fetch(`${API_BASE_URL}/api/vendedores-stats/${id}${qs}`, {
       headers: getAuthHeaders(),
     })
@@ -269,7 +280,7 @@ export const vendedoresStatsApi = {
 
   async registrarLiquidacion(
     vendedorId: string,
-    payload: { monto: number; rifa_id?: string; notas?: string }
+    payload: { monto: number; rifa_id: string; notas?: string }
   ): Promise<{ success: boolean; data: LiquidacionRow }> {
     const res = await fetch(`${API_BASE_URL}/api/vendedores-stats/${vendedorId}/liquidaciones`, {
       method: 'POST',
@@ -298,6 +309,7 @@ export const vendedoresStatsApi = {
       password?: string
       comision_porcentaje?: number
       max_boletas_inventario?: number | null
+      telefono?: string | null
     }
   ): Promise<{ success: boolean; data: UsuarioCreado; message?: string }> {
     const res = await fetch(`${API_BASE_URL}/api/vendedores-stats/usuarios/${id}`, {

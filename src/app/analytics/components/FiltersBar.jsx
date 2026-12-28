@@ -46,10 +46,12 @@ export default function FiltersBar({
     let cancelado = false;
 
     const cargar = async () => {
+      const rifaParaLista = selectedRifa || rifas[0]?.id;
+      if (!rifaParaLista) return;
       setCargandoUsuarios(true);
       setErrorUsuarios('');
       try {
-        const res = await vendedoresStatsApi.list();
+        const res = await vendedoresStatsApi.list(undefined, undefined, rifaParaLista);
         const lista = Array.isArray(res?.data)
           ? res.data
           : Array.isArray(res)
@@ -77,7 +79,7 @@ export default function FiltersBar({
     return () => {
       cancelado = true;
     };
-  }, [esSuperAdmin]);
+  }, [esSuperAdmin, selectedRifa, rifas]);
 
   const admins = useMemo(
     () =>

@@ -8,6 +8,14 @@ import {
   ResumenGlobal,
   UsuarioCreado,
 } from '@/lib/vendedoresStatsApi'
+import { rifaApi } from '@/lib/rifaApi'
+import type { Rifa } from '@/types/rifa'
+
+function defaultRifaId(list: Rifa[]) {
+  if (!list.length) return ''
+  const activa = list.find((r) => String(r.estado || '').toUpperCase() === 'ACTIVA')
+  return activa?.id ?? list[0].id
+}
 
 const fmtMoney = (n: number) =>
   new Intl.NumberFormat('es-CO', {
@@ -53,6 +61,8 @@ export default function VendedoresStatsPage() {
   const [grupo, setGrupo] = useState<GrupoFiltro>('VENDEDORES')
   const [personaId, setPersonaId] = useState<string>('')
   const [search, setSearch] = useState('')
+  const [rifas, setRifas] = useState<Rifa[]>([])
+  const [rifaId, setRifaId] = useState('')
 
   const [showCrear, setShowCrear] = useState(false)
   const [creando, setCreando] = useState(false)
@@ -68,6 +78,7 @@ export default function VendedoresStatsPage() {
   const [editNombre, setEditNombre] = useState('')
   const [editEmail, setEditEmail] = useState('')
   const [editPassword, setEditPassword] = useState('')
+  const [editTelefono, setEditTelefono] = useState('')
   const [editando, setEditando] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [editOk, setEditOk] = useState<string | null>(null)
@@ -93,10 +104,11 @@ export default function VendedoresStatsPage() {
   }, [router])
 
   const load = async () => {
+    if (!rifaId) return
     setLoading(true)
     setError(null)
     try {
-      const res = await vendedoresStatsApi.list(fechaInicio || undefined, fechaFin || undefined)
+      const res = await vendedoresStatsApi.list(fechaInicio || undefined, fechaFin || undefined, rifaId)
       setData(res.data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error cargando datos')
@@ -106,9 +118,23 @@ export default function VendedoresStatsPage() {
   }
 
   useEffect(() => {
-    if (authorized) load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!authorized) return
+    ;(async () => {
+      try {
+        const res = await rifaApi.getRifas()
+        const lista = res.data || []
+        setRifas(lista)
+        setRifaId((prev) => (prev && lista.some((r) => r.id === prev) ? prev : defaultRifaId(lista)))
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Error cargando proyectos')
+      }
+    })()
   }, [authorized])
+
+  useEffect(() => {
+    if (authorized && rifaId) load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorized, rifaId])
 
   const personasDelGrupo = useMemo(() => {
     if (grupo === 'ADMINS') return data.filter((d) => d.rol === 'ADMIN')
@@ -140,11 +166,20 @@ export default function VendedoresStatsPage() {
 
   const resumenVista = useMemo(() => sumMetrics(filtered), [filtered])
 
+  const detalleHref = (vendedorId: string) => {
+    const p = new URLSearchParams()
+    if (rifaId) p.set('rifaId', rifaId)
+    if (fechaInicio) p.set('fechaInicio', fechaInicio)
+    if (fechaFin) p.set('fechaFin', fechaFin)
+    const q = p.toString()
+    return `/vendedores/${vendedorId}${q ? `?${q}` : ''}`
+  }
+
   const cuentaVista = useMemo(() => {
     return filtered.reduce(
       (acc, r) => {
         if (r.rol !== 'VENDEDOR') return acc
-        const cg = r.cuenta_global
+        const cg = r.cuenta_rifa ?? r.cuenta
         if (!cg) return acc
         acc.por_cobrar += Number(cg.por_cobrar) || 0
         acc.entregado += Number(cg.entregado) || 0
@@ -195,6 +230,7 @@ export default function VendedoresStatsPage() {
     setEditNombre(u.nombre)
     setEditEmail(u.email)
     setEditPassword('')
+    setEditTelefono(u.telefono ?? '')
     setEditError(null)
     setEditOk(null)
   }
@@ -206,7 +242,12 @@ export default function VendedoresStatsPage() {
     setEditError(null)
     setEditOk(null)
     try {
-      const payload: { nombre?: string; email?: string; password?: string } = {}
+      const payload: {
+        nombre?: string
+        email?: string
+        password?: string
+        telefono?: string | null
+      } = {}
       if (editNombre.trim() && editNombre.trim() !== editUser.nombre) {
         payload.nombre = editNombre.trim()
       }
@@ -216,8 +257,13 @@ export default function VendedoresStatsPage() {
       if (editPassword.trim()) {
         payload.password = editPassword
       }
-      if (!payload.nombre && !payload.email && !payload.password) {
-        setEditError('Cambia al menos nombre, email o contraseña')
+      const telNorm = editTelefono.trim()
+      const telPrev = (editUser.telefono ?? '').trim()
+      if (telNorm !== telPrev) {
+        payload.telefono = telNorm || null
+      }
+      if (!payload.nombre && !payload.email && !payload.password && payload.telefono === undefined) {
+        setEditError('Cambia al menos nombre, email, teléfono o contraseña')
         return
       }
       const res = await vendedoresStatsApi.actualizarUsuario(editUser.id, payload)
@@ -275,6 +321,22 @@ export default function VendedoresStatsPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-slate-500">Proyecto (rifa)</label>
+              <select
+                value={rifaId}
+                onChange={(e) => setRifaId(e.target.value)}
+                className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none"
+              >
+                {!rifaId && <option value="">Seleccione proyecto…</option>}
+                {rifas.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.nombre}
+                    {r.estado ? ` (${r.estado})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="text-xs font-medium text-slate-500">Fecha inicio</label>
               <input
@@ -408,9 +470,9 @@ export default function VendedoresStatsPage() {
           <KpiCard label="Saldo clientes (ventas)" value={fmtMoney(resumenVista.saldo_pendiente)} highlight="amber" />
         </section>
         <p className="text-xs text-slate-500 -mt-3 px-1">
-          Cuenta vendedores: lo que cobran a clientes menos su comisión; el resto se registra con{' '}
-          <strong>Registrar entrega</strong> en el detalle (solo super admin). No entra al recaudo del panel hasta
-          esa liquidación.
+          Cuenta por <strong>proyecto</strong>: por cobrar y entregado son de la rifa seleccionada. Las entregas se
+          registran en el detalle del vendedor (super admin), siempre ligadas a ese proyecto. Los datos históricos no se
+          borran al abrir una rifa nueva.
         </p>
 
         <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -477,22 +539,24 @@ export default function VendedoresStatsPage() {
                         <>
                           <div>
                             <dt className="text-slate-400">
-                              {(v.cuenta_global?.por_cobrar ?? 0) < 0 ? 'Saldo a favor' : 'Por cobrar'}
+                              {(v.cuenta_rifa?.por_cobrar ?? v.cuenta?.por_cobrar ?? 0) < 0
+                                ? 'Saldo a favor'
+                                : 'Por cobrar'}
                             </dt>
                             <dd
                               className={`font-semibold ${
-                                (v.cuenta_global?.por_cobrar ?? 0) < 0
+                                (v.cuenta_rifa?.por_cobrar ?? v.cuenta?.por_cobrar ?? 0) < 0
                                   ? 'text-indigo-700'
                                   : 'text-rose-700'
                               }`}
                             >
-                              {fmtMoney(v.cuenta_global?.por_cobrar ?? 0)}
+                              {fmtMoney(v.cuenta_rifa?.por_cobrar ?? v.cuenta?.por_cobrar ?? 0)}
                             </dd>
                           </div>
                           <div>
                             <dt className="text-slate-400">Entregado</dt>
                             <dd className="font-semibold text-emerald-700">
-                              {fmtMoney(v.cuenta_global?.entregado ?? 0)}
+                              {fmtMoney(v.cuenta_rifa?.entregado ?? v.cuenta?.entregado ?? 0)}
                             </dd>
                           </div>
                         </>
@@ -507,11 +571,7 @@ export default function VendedoresStatsPage() {
                         Editar
                       </button>
                       <a
-                        href={`/vendedores/${v.id}${
-                          fechaInicio || fechaFin
-                            ? `?fechaInicio=${fechaInicio}&fechaFin=${fechaFin}`
-                            : ''
-                        }`}
+                        href={detalleHref(v.id)}
                         className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
                       >
                         Ver detalle →
@@ -566,15 +626,15 @@ export default function VendedoresStatsPage() {
                           <>
                             <td
                               className={`px-3 py-2 text-right font-medium tabular-nums ${
-                                (v.cuenta_global?.por_cobrar ?? 0) < 0
+                                (v.cuenta_rifa?.por_cobrar ?? v.cuenta?.por_cobrar ?? 0) < 0
                                   ? 'text-indigo-700'
                                   : 'text-rose-600'
                               }`}
                             >
-                              {fmtMoney(v.cuenta_global?.por_cobrar ?? 0)}
+                              {fmtMoney(v.cuenta_rifa?.por_cobrar ?? v.cuenta?.por_cobrar ?? 0)}
                             </td>
                             <td className="px-3 py-2 text-right text-emerald-600 tabular-nums">
-                              {fmtMoney(v.cuenta_global?.entregado ?? 0)}
+                              {fmtMoney(v.cuenta_rifa?.entregado ?? v.cuenta?.entregado ?? 0)}
                             </td>
                           </>
                         )}
@@ -587,11 +647,7 @@ export default function VendedoresStatsPage() {
                             Editar
                           </button>
                           <a
-                            href={`/vendedores/${v.id}${
-                              fechaInicio || fechaFin
-                                ? `?fechaInicio=${fechaInicio}&fechaFin=${fechaFin}`
-                                : ''
-                            }`}
+                            href={detalleHref(v.id)}
                             className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
                           >
                             Detalle →
@@ -769,6 +825,21 @@ export default function VendedoresStatsPage() {
                   onChange={(e) => setEditEmail(e.target.value)}
                   className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-500">
+                  Teléfono en boleta (WhatsApp / contacto vendedor)
+                </label>
+                <input
+                  type="tel"
+                  value={editTelefono}
+                  onChange={(e) => setEditTelefono(e.target.value)}
+                  placeholder="Ej. 3001234567"
+                  className="mt-1 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Aparece en la boleta impresa. Dejar vacío si aún no lo tienes.
+                </p>
               </div>
               <div>
                 <label className="text-xs font-medium text-slate-500">

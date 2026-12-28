@@ -45,17 +45,19 @@ export default function Page() {
 
     const fetchAll = async () => {
       try {
-        const [rifasRes, usuariosRes] = await Promise.all([
-          rifaApi.getRifas(),
-          role === 'SUPER_ADMIN'
-            ? vendedoresStatsApi.list().catch((e) => {
-                console.error('Error cargando usuarios para filtro', e);
-                return { data: [] as VendedorStats[] };
-              })
-            : Promise.resolve({ data: [] as VendedorStats[] }),
-        ]);
-        setRifas(rifasRes.data || []);
-        setVendedores(usuariosRes.data || []);
+        const rifasRes = await rifaApi.getRifas();
+        const listaRifas = rifasRes.data || [];
+        setRifas(listaRifas);
+        const rifaIdInicial = listaRifas[0]?.id;
+        if (role === 'SUPER_ADMIN' && rifaIdInicial) {
+          const usuariosRes = await vendedoresStatsApi.list(undefined, undefined, rifaIdInicial).catch((e) => {
+            console.error('Error cargando usuarios para filtro', e);
+            return { data: [] as VendedorStats[] };
+          });
+          setVendedores(usuariosRes.data || []);
+        } else {
+          setVendedores([]);
+        }
       } catch (error) {
         console.error("Error cargando proyectos", error);
       } finally {
