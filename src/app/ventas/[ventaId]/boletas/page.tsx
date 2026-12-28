@@ -76,6 +76,8 @@ export default function VentasBoletasPage() {
         resolveBoletaVendedorDisplay({
           vendedor_nombre: data.vendedor_nombre,
           vendedor_telefono: data.vendedor_telefono,
+          linea_venta_nombre: data.linea_venta_nombre,
+          linea_venta_telefono: data.linea_venta_telefono,
         })
       )
     } catch (err: any) {

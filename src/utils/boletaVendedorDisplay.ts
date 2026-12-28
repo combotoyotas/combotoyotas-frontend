@@ -1,4 +1,5 @@
 import type { InventarioInfo, VendedorInfo } from '@/types/boleta'
+import { telefonoDesdeLineaVenta } from '@/utils/lineaVentaTelefono'
 
 type VendedorSources = {
   venta_vendedor_info?: (VendedorInfo & { rol?: string }) | null
@@ -6,6 +7,9 @@ type VendedorSources = {
   inventario_info?: InventarioInfo | null
   vendedor_nombre?: string | null
   vendedor_telefono?: string | null
+  /** Línea elegida en la reserva/venta inicial (no abonos posteriores). */
+  linea_venta_nombre?: string | null
+  linea_venta_telefono?: string | null
 }
 
 function telLimpio(value?: string | null): string | null {
@@ -27,7 +31,11 @@ export function resolveBoletaVendedorDisplay(sources: VendedorSources): Vendedor
       : null)
 
   const inv = sources.inventario_info
-  const saleTel = telLimpio(sale?.telefono ?? sources.vendedor_telefono)
+  const lineaTel = telLimpio(
+    sources.linea_venta_telefono ??
+      telefonoDesdeLineaVenta(sources.linea_venta_nombre, null)
+  )
+  const saleTel = telLimpio(lineaTel ?? sale?.telefono ?? sources.vendedor_telefono)
   const invTel = telLimpio(inv?.telefono)
   const invNombre = inv?.nombre?.trim()
 

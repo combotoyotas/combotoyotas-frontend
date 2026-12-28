@@ -95,6 +95,8 @@ interface VentaNormalizada {
   vendedor_nombre?: string | null
   vendedor_email?: string | null
   vendedor_telefono?: string | null
+  linea_venta_nombre?: string | null
+  linea_venta_telefono?: string | null
   abonos: AbonoVenta[]
   boletas?: BoletaVenta[]
 }
@@ -158,6 +160,8 @@ function normalizarVenta(d: any): VentaNormalizada {
     vendedor_nombre: d.vendedor_nombre ?? null,
     vendedor_email: d.vendedor_email ?? null,
     vendedor_telefono: d.vendedor_telefono ?? null,
+    linea_venta_nombre: d.linea_venta_nombre ?? null,
+    linea_venta_telefono: d.linea_venta_telefono ?? null,
     abonos: d.abonos ?? [],
     boletas: d.boletas ?? [],
   }
@@ -239,6 +243,8 @@ export default function RegistrarAbono({
         ? resolveBoletaVendedorDisplay({
             vendedor_nombre: venta.vendedor_nombre,
             vendedor_telefono: venta.vendedor_telefono,
+            linea_venta_nombre: venta.linea_venta_nombre,
+            linea_venta_telefono: venta.linea_venta_telefono,
           })
         : null,
     [venta]

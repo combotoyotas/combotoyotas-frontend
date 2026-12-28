@@ -26,6 +26,7 @@ import {
 } from '@/utils/boletaBonoFooter'
 import type { VentasCarritoCompletada } from '@/lib/ventasNuevaDraft'
 import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
+import { telefonoDesdeLineaItem } from '@/utils/lineaVentaTelefono'
 
 function abonosParaBoletaEnTicket(
   boleta: { id: string; abonos?: AbonoBonoLine[] },
@@ -185,10 +186,20 @@ export default function CarritoVentas({
   )
 
   const vendedorBoleta = useMemo(() => {
+    const lineaSel = lineasVenta.find((l) => l.id === lineaVentaId)
+    const lineaTel =
+      (ventaResponse as { linea_venta_telefono?: string | null } | null)?.linea_venta_telefono ??
+      telefonoDesdeLineaItem(lineaSel)
+    const lineaNombre =
+      (ventaResponse as { linea_venta_nombre?: string | null } | null)?.linea_venta_nombre ??
+      lineaSel?.nombre ??
+      null
     const fromVenta = ventaResponse
       ? resolveBoletaVendedorDisplay({
           vendedor_nombre: ventaResponse.vendedor_nombre,
           vendedor_telefono: ventaResponse.vendedor_telefono,
+          linea_venta_nombre: lineaNombre,
+          linea_venta_telefono: lineaTel,
         })
       : null
     if (fromVenta) return fromVenta
@@ -197,8 +208,10 @@ export default function CarritoVentas({
     return resolveBoletaVendedorDisplay({
       vendedor_nombre: u.nombre,
       vendedor_telefono: u.telefono,
+      linea_venta_nombre: lineaNombre,
+      linea_venta_telefono: lineaTel,
     })
-  }, [ventaResponse])
+  }, [ventaResponse, lineaVentaId, lineasVenta])
 
   const reservaDeshabilitada =
     procesando ||

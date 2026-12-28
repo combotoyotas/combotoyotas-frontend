@@ -40,6 +40,7 @@ export interface Boleta {
   nota?: string | null
   linea_venta_id?: string | null
   linea_venta_nombre?: string | null
+  linea_venta_telefono?: string | null
   /** Si el cliente ya recibió recordatorio (cualquier boleta del mismo cliente cuenta). */
   cliente_recordado?: boolean
 }
@@ -86,6 +87,7 @@ export interface BoletaDetail {
   /** Vendedor/admin que registró la venta (desde `ventas.vendedor_id`). */
   venta_vendedor_info?: (VendedorInfo & { rol?: string }) | null
   linea_venta_nombre?: string | null
+  linea_venta_telefono?: string | null
   inventario_info?: InventarioInfo | null
   venta_info?: {
     id: string

@@ -906,6 +906,8 @@ export default function BoletaList({
         const vendedorTicket = resolveBoletaVendedorDisplay({
           vendedor_info: boleta.vendedor_info,
           inventario_info: boleta.inventario_info,
+          linea_venta_nombre: boleta.linea_venta_nombre,
+          linea_venta_telefono: boleta.linea_venta_telefono,
         })
         const vendedorHtml = vendedorTicket
           ? boletaVendedorFooterHtml(vendedorTicket.nombre, vendedorTicket.telefono)

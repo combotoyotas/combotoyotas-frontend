@@ -36,6 +36,8 @@ export default function BoletaDetail({ boleta, onPrint, onBoletaUpdated }: Bolet
         vendedor_nombre: boleta.vendedor_nombre,
         vendedor_telefono:
           boleta.vendedor_info?.telefono ?? boleta.venta_vendedor_info?.telefono ?? null,
+        linea_venta_nombre: boleta.linea_venta_nombre,
+        linea_venta_telefono: boleta.linea_venta_telefono,
       }),
     [boleta]
   )
