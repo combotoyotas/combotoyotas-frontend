@@ -638,6 +638,14 @@ main {
   font-size: 15px;
 }
 
+.boleta-ticket--oficial .boleta-ticket__cliente-tel {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.25;
+  color: #333;
+}
+
 .boleta-ticket--oficial .boleta-ticket__vendedor {
   margin-top: 6px;
 }

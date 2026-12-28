@@ -174,6 +174,10 @@ export default function CarritoVentas({
           direccion: ventaResponse?.cliente?.direccion ?? cliente?.direccion,
           identificacion:
             ventaResponse?.cliente?.identificacion ?? cliente?.identificacion,
+          telefono:
+            ventaResponse?.cliente?.telefono ??
+            ventaResponse?.cliente_telefono ??
+            cliente?.telefono,
         },
         cliente
       ),

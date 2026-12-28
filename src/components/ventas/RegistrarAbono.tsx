@@ -534,8 +534,13 @@ export default function RegistrarAbono({
             nombre: venta.nombre,
             identificacion: venta.cliente_identificacion,
             cliente_direccion: venta.cliente_direccion,
+            telefono: venta.cliente_telefono,
           },
-          { nombre: venta.nombre, direccion: venta.cliente_direccion }
+          {
+            nombre: venta.nombre,
+            direccion: venta.cliente_direccion,
+            telefono: venta.cliente_telefono,
+          }
         )
       : null
 

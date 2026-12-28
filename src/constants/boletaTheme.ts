@@ -20,6 +20,13 @@ export const BOLETA_NUMERO_GRANDE_FONT_PX = 60
 export const BOLETA_CLIENTE_NOMBRE_STYLE = `margin:0;font-weight:800;font-size:${BOLETA_CLIENTE_NOMBRE_FONT_PX}px;line-height:1.08;color:#111;text-transform:uppercase;`
 export const BOLETA_CLIENTE_CIUDAD_STYLE = `margin:0;font-weight:600;font-size:${BOLETA_CLIENTE_CIUDAD_FONT_PX}px;line-height:1.3;color:#111;`
 
+export function boletaClienteTelHtml(telefono?: string | null): string {
+  const tel = String(telefono || '').trim() || '—'
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+  return `<p class="boleta-ticket__cliente-tel">Tel. ${esc(tel)}</p>`
+}
+
 export function boletaVendedorFooterHtml(nombre: string, telefono?: string | null): string {
   const n = String(nombre || '').trim()
   if (!n) return ''

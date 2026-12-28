@@ -23,6 +23,7 @@ import {
   BOLETA_NUMERO_STYLE,
   BOLETA_RULES_HTML,
   BOLETA_TICKET_STYLE,
+  boletaClienteTelHtml,
   boletaVendedorFooterHtml,
 } from '@/constants/boletaTheme'
 import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
@@ -836,6 +837,9 @@ export default function BoletaList({
         const ccCliente = (boleta.cliente_info?.identificacion ?? '').trim()
         const ciudadCliente = (ciudadTicket?.direccion ?? '').trim() || '—'
         const clienteSub = ccCliente ? `CC. ${ccCliente}` : ciudadCliente
+        const clienteTelHtml = boletaClienteTelHtml(
+          ciudadTicket?.telefono ?? boleta.cliente_info?.telefono
+        )
         const showCliente =
           !esCancelada &&
           !(esReservada && !tieneCliente) &&
@@ -925,7 +929,7 @@ export default function BoletaList({
                 <div class="boleta-ticket__footer-cliente">
                   ${esCancelada ? '<p style="margin:0;font-weight:700">Esta boleta no tiene validez</p>' : ''}
                   ${esReservada && !tieneCliente ? '<p style="margin:0;font-weight:700">Boleta bloqueada momentáneamente</p>' : ''}
-                  ${showCliente ? `<p class="boleta-ticket__cliente-label">A nombre de:</p><p class="boleta-ticket__cliente-name" style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p class="boleta-ticket__cliente-id">${clienteSub}</p>` : ''}
+                  ${showCliente ? `<p class="boleta-ticket__cliente-label">A nombre de:</p><p class="boleta-ticket__cliente-name" style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p class="boleta-ticket__cliente-id">${clienteSub}</p>${clienteTelHtml}` : ''}
                   ${barVariant !== 'disponible' ? vendedorHtml : ''}
                   ${(() => { const n = getNotaBoleta(boleta); return n ? `<p style="font-size:9px;font-weight:700;margin:4px 0 0;">${n}</p>` : ''; })()}
                 </div>

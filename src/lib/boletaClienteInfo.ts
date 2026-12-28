@@ -3,6 +3,8 @@
 export type ClienteTicketSource = {
   nombre?: string | null
   identificacion?: string | null
+  telefono?: string | null
+  cliente_telefono?: string | null
   direccion?: string | null
   cliente_direccion?: string | null
   ciudad?: string | null
@@ -19,9 +21,15 @@ export function pickCiudadMunicipioCliente(...sources: Array<string | null | und
 
 export function buildClienteInfoForTicket(
   ...sources: ClienteTicketSource[]
-): { nombre: string; identificacion?: string; direccion?: string | null } | null {
+): {
+  nombre: string
+  identificacion?: string
+  direccion?: string | null
+  telefono?: string | null
+} | null {
   let nombre = ''
   let identificacion: string | undefined
+  let telefono: string | undefined
   const direccionParts: Array<string | null | undefined> = []
 
   for (const src of sources) {
@@ -29,6 +37,10 @@ export function buildClienteInfoForTicket(
     if (!nombre && src.nombre) nombre = String(src.nombre).trim()
     if (!identificacion && src.identificacion) {
       identificacion = String(src.identificacion).trim()
+    }
+    if (!telefono) {
+      const t = String(src.telefono ?? src.cliente_telefono ?? '').trim()
+      if (t) telefono = t
     }
     direccionParts.push(
       src.direccion,
@@ -40,11 +52,12 @@ export function buildClienteInfoForTicket(
 
   const direccion = pickCiudadMunicipioCliente(...direccionParts)
 
-  if (!nombre && !identificacion && !direccion) return null
+  if (!nombre && !identificacion && !direccion && !telefono) return null
 
   return {
     nombre: nombre || '—',
     identificacion,
     direccion: direccion || null,
+    telefono: telefono || null,
   }
 }

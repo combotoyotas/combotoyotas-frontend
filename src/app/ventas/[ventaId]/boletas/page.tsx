@@ -43,6 +43,7 @@ export default function VentasBoletasPage() {
   const [clienteNombre, setClienteNombre] = useState('')
   const [clienteIdentificacion, setClienteIdentificacion] = useState('')
   const [clienteDireccion, setClienteDireccion] = useState<string | null>(null)
+  const [clienteTelefono, setClienteTelefono] = useState<string | null>(null)
   const [rifaNombre, setRifaNombre] = useState('')
   const [boletas, setBoletas] = useState<BoletaInfo[]>([])
   const [estadoVenta, setEstadoVenta] = useState('')
@@ -67,6 +68,7 @@ export default function VentasBoletasPage() {
       setClienteNombre(data.cliente_nombre ?? data.nombre ?? 'Cliente')
       setClienteIdentificacion(data.cliente_identificacion ?? data.identificacion ?? '')
       setClienteDireccion(data.cliente_direccion ?? data.cliente?.direccion ?? null)
+      setClienteTelefono(data.cliente_telefono ?? data.cliente?.telefono ?? null)
       setRifaNombre(data.rifa_nombre ?? '')
       setBoletas(data.boletas ?? [])
       setEstadoVenta(data.estado_venta ?? '')
@@ -107,6 +109,7 @@ export default function VentasBoletasPage() {
     identificacion: clienteIdentificacion,
     cliente_direccion: clienteDireccion,
     direccion: clienteDireccion,
+    telefono: clienteTelefono,
   })
 
   if (loading) {

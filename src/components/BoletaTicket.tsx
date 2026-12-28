@@ -33,6 +33,7 @@ interface BoletaTicketProps {
     nombre: string
     identificacion?: string
     direccion?: string | null
+    telefono?: string | null
   } | null
   deuda?: number | string | null
   totalAbonado?: number | string | null
@@ -103,7 +104,10 @@ export default function BoletaTicket(props: BoletaTicketProps) {
         : null
   const tieneCliente = Boolean(
     clienteInfo &&
-      (clienteInfo.nombre || clienteInfo.identificacion || clienteInfo.direccion)
+      (clienteInfo.nombre ||
+        clienteInfo.identificacion ||
+        clienteInfo.direccion ||
+        clienteInfo.telefono)
   )
 
   const abonosNormalizados = mapAbonosApiParaBono(abonos ?? undefined)
@@ -296,6 +300,9 @@ export default function BoletaTicket(props: BoletaTicketProps) {
                     {(clienteInfo?.direccion ?? '').trim() || '—'}
                   </p>
                 )}
+                <p className="boleta-ticket__cliente-tel">
+                  Tel. {clienteInfo?.telefono?.trim() || '—'}
+                </p>
               </>
             )}
             {vendedorInfo?.nombre && barVariant !== 'disponible' ? (
