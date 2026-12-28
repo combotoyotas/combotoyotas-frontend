@@ -296,18 +296,18 @@ export default function BoletaTicket(props: BoletaTicketProps) {
                     {(clienteInfo?.direccion ?? '').trim() || '—'}
                   </p>
                 )}
-                {vendedorInfo?.nombre ? (
-                  <div className="boleta-ticket__vendedor">
-                    <p className="boleta-ticket__vendedor-name">
-                      Vendedor: <span>{vendedorInfo.nombre}</span>
-                    </p>
-                    <p className="boleta-ticket__vendedor-tel">
-                      Tel. {vendedorInfo.telefono?.trim() || '—'}
-                    </p>
-                  </div>
-                ) : null}
               </>
             )}
+            {vendedorInfo?.nombre && barVariant !== 'disponible' ? (
+              <div className="boleta-ticket__vendedor">
+                <p className="boleta-ticket__vendedor-name">
+                  Vendedor: <span>{vendedorInfo.nombre}</span>
+                </p>
+                <p className="boleta-ticket__vendedor-tel">
+                  Tel. {vendedorInfo.telefono?.trim() || '—'}
+                </p>
+              </div>
+            ) : null}
             {nota ? <p className="boleta-ticket__nota">{nota}</p> : null}
           </div>
 

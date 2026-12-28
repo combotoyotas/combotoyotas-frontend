@@ -18,6 +18,7 @@ export interface InventarioInfo {
   id: string
   nombre: string
   serie?: number | null
+  telefono?: string | null
 }
 
 export interface Boleta {

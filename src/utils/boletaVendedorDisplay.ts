@@ -1,15 +1,21 @@
-import type { VendedorInfo } from '@/types/boleta'
+import type { InventarioInfo, VendedorInfo } from '@/types/boleta'
 
 type VendedorSources = {
   venta_vendedor_info?: (VendedorInfo & { rol?: string }) | null
   vendedor_info?: VendedorInfo | null
+  inventario_info?: InventarioInfo | null
   vendedor_nombre?: string | null
   vendedor_telefono?: string | null
 }
 
-/** Vendedor que debe figurar en la boleta impresa (prioriza quien registró la venta). */
+function telLimpio(value?: string | null): string | null {
+  const t = String(value ?? '').trim()
+  return t || null
+}
+
+/** Vendedor en boleta: quien registró la venta; si no tiene celular, inventario asignado. */
 export function resolveBoletaVendedorDisplay(sources: VendedorSources): VendedorInfo | null {
-  const raw =
+  const sale =
     sources.venta_vendedor_info ??
     sources.vendedor_info ??
     (sources.vendedor_nombre?.trim()
@@ -20,11 +26,44 @@ export function resolveBoletaVendedorDisplay(sources: VendedorSources): Vendedor
         }
       : null)
 
-  if (!raw?.nombre?.trim()) return null
-  return {
-    id: raw.id ?? '',
-    nombre: raw.nombre.trim(),
-    email: raw.email,
-    telefono: raw.telefono ?? sources.vendedor_telefono ?? null,
+  const inv = sources.inventario_info
+  const saleTel = telLimpio(sale?.telefono ?? sources.vendedor_telefono)
+  const invTel = telLimpio(inv?.telefono)
+  const invNombre = inv?.nombre?.trim()
+
+  if (sale?.nombre?.trim() && saleTel) {
+    return {
+      id: sale.id ?? '',
+      nombre: sale.nombre.trim(),
+      email: sale.email,
+      telefono: saleTel,
+    }
   }
+
+  if (invNombre && invTel) {
+    return {
+      id: inv.id ?? '',
+      nombre: invNombre,
+      telefono: invTel,
+    }
+  }
+
+  if (sale?.nombre?.trim()) {
+    return {
+      id: sale.id ?? '',
+      nombre: sale.nombre.trim(),
+      email: sale.email,
+      telefono: saleTel,
+    }
+  }
+
+  if (invNombre) {
+    return {
+      id: inv.id ?? '',
+      nombre: invNombre,
+      telefono: invTel,
+    }
+  }
+
+  return null
 }

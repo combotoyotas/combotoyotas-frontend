@@ -899,7 +899,10 @@ export default function BoletaList({
         }
         const pillColor = pillColors[barVariant] ?? '#6ee7b7'
         const pillText = barVariant === 'bloqueada' || barVariant === 'abonada' || barVariant === 'disponible' ? '#111' : '#fff'
-        const vendedorTicket = resolveBoletaVendedorDisplay({ vendedor_info: boleta.vendedor_info })
+        const vendedorTicket = resolveBoletaVendedorDisplay({
+          vendedor_info: boleta.vendedor_info,
+          inventario_info: boleta.inventario_info,
+        })
         const vendedorHtml = vendedorTicket
           ? boletaVendedorFooterHtml(vendedorTicket.nombre, vendedorTicket.telefono)
           : ''
@@ -922,7 +925,8 @@ export default function BoletaList({
                 <div class="boleta-ticket__footer-cliente">
                   ${esCancelada ? '<p style="margin:0;font-weight:700">Esta boleta no tiene validez</p>' : ''}
                   ${esReservada && !tieneCliente ? '<p style="margin:0;font-weight:700">Boleta bloqueada momentáneamente</p>' : ''}
-                  ${showCliente ? `<p class="boleta-ticket__cliente-label">A nombre de:</p><p class="boleta-ticket__cliente-name" style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p class="boleta-ticket__cliente-id">${clienteSub}</p>${vendedorHtml}` : ''}
+                  ${showCliente ? `<p class="boleta-ticket__cliente-label">A nombre de:</p><p class="boleta-ticket__cliente-name" style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p class="boleta-ticket__cliente-id">${clienteSub}</p>` : ''}
+                  ${barVariant !== 'disponible' ? vendedorHtml : ''}
                   ${(() => { const n = getNotaBoleta(boleta); return n ? `<p style="font-size:9px;font-weight:700;margin:4px 0 0;">${n}</p>` : ''; })()}
                 </div>
                 <div class="boleta-ticket__footer-qr">
