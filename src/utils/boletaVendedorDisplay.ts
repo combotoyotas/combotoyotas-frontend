@@ -40,7 +40,7 @@ export function resolveBoletaVendedorDisplay(sources: VendedorSources): Vendedor
     }
   }
 
-  if (invNombre && invTel) {
+  if (inv && invNombre && invTel) {
     return {
       id: inv.id ?? '',
       nombre: invNombre,
@@ -57,7 +57,7 @@ export function resolveBoletaVendedorDisplay(sources: VendedorSources): Vendedor
     }
   }
 
-  if (invNombre) {
+  if (inv && invNombre) {
     return {
       id: inv.id ?? '',
       nombre: invNombre,
