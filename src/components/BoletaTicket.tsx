@@ -4,25 +4,21 @@ import { useState, useEffect } from 'react'
 import { getStorageImageUrl } from '@/lib/storageImageUrl'
 import {
   BOLETA_WIDTH,
-  BOLETA_LEFT_WIDTH,
-  BOLETA_RIGHT_WIDTH,
-  BOLETA_DEFAULT_HEIGHT,
-  BOLETA_ARTE_BONO,
-  bonoFooterHeightPx,
-  bonoNumeroHeightPx,
-  boletaHeightForImage,
+  BOLETA_FOOTER_HEIGHT,
+  BOLETA_ART_DEFAULT_HEIGHT,
+  boletaArtHeightForImage,
+  boletaTicketTotalHeight,
 } from '@/constants/boletaDimensions'
 import { getPrincipalGift } from '@/utils/formatBoletaNumeros'
 import {
   type AbonoBonoLine,
-  bonoAbonoLineFontPx,
-  bonoAbonoLinesGapPx,
-  formatMontoBono,
-  getAbonosActivosOrdenados,
-  coalesceAbonosParaBono,
   computeBonoTicketFlags,
+  getAbonosActivosOrdenados,
+  mapAbonosApiParaBono,
   resolveBonoFooterDetalle,
 } from '@/utils/boletaBonoFooter'
+import type { VendedorInfo } from '@/types/boleta'
+import BoletaBonoCancelacion from '@/components/BoletaBonoCancelacion'
 
 interface BoletaTicketProps {
   qrUrl: string
@@ -39,7 +35,6 @@ interface BoletaTicketProps {
     direccion?: string | null
   } | null
   deuda?: number | string | null
-  /** Total abonado (si no se infiere de `abonos`). */
   totalAbonado?: number | string | null
   reservadaHasta?: string | null
   precio?: number | null
@@ -47,6 +42,11 @@ interface BoletaTicketProps {
   hideQr?: boolean
   hideIdentificacion?: boolean
   abonos?: AbonoBonoLine[] | null
+  vendedorInfo?: VendedorInfo | null
+}
+
+function fmtMoney(n: number) {
+  return `$${n.toLocaleString('es-CO')}`
 }
 
 export default function BoletaTicket(props: BoletaTicketProps) {
@@ -66,24 +66,25 @@ export default function BoletaTicket(props: BoletaTicketProps) {
     hideIdentificacion = false,
     abonos = null,
     totalAbonado: totalAbonadoProp = null,
+    vendedorInfo = null,
   } = props
 
   const [imageError, setImageError] = useState(false)
-  const [artHeight, setArtHeight] = useState(BOLETA_DEFAULT_HEIGHT)
+  const [artHeight, setArtHeight] = useState(BOLETA_ART_DEFAULT_HEIGHT)
   const imagen = getStorageImageUrl(imagenUrl ?? null) ?? imagenUrl
   const hasImagen = Boolean(imagen && imagen.trim())
 
   useEffect(() => {
     if (!hasImagen || !imagen) {
-      setArtHeight(BOLETA_DEFAULT_HEIGHT)
+      setArtHeight(BOLETA_ART_DEFAULT_HEIGHT)
       return
     }
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
-      setArtHeight(boletaHeightForImage(img.naturalWidth, img.naturalHeight))
+      setArtHeight(boletaArtHeightForImage(img.naturalWidth, img.naturalHeight))
     }
-    img.onerror = () => setArtHeight(BOLETA_DEFAULT_HEIGHT)
+    img.onerror = () => setArtHeight(BOLETA_ART_DEFAULT_HEIGHT)
     img.src = imagen
   }, [imagen, hasImagen])
 
@@ -105,49 +106,48 @@ export default function BoletaTicket(props: BoletaTicketProps) {
       (clienteInfo.nombre || clienteInfo.identificacion || clienteInfo.direccion)
   )
 
+  const abonosNormalizados = mapAbonosApiParaBono(abonos ?? undefined)
+
   const totalAbonadoNum = (() => {
+    const fromLines = abonosNormalizados.length
+      ? getAbonosActivosOrdenados(abonosNormalizados).reduce(
+          (s, a) => s + (Number(a.monto) || 0),
+          0
+        )
+      : null
+    if (fromLines != null && fromLines > 0) return fromLines
     if (totalAbonadoProp != null && totalAbonadoProp !== '') {
       const n =
         typeof totalAbonadoProp === 'number'
           ? totalAbonadoProp
           : Number(String(totalAbonadoProp).replace(/[^0-9.-]/g, '')) || 0
-      if (n > 0) return n
+      if (n >= 0) return n
     }
-    if (abonos?.length) {
-      const sum = getAbonosActivosOrdenados(abonos).reduce(
-        (s, a) => s + (Number(a.monto) || 0),
-        0
-      )
-      if (sum > 0) return sum
-    }
-    return null
+    return fromLines ?? 0
   })()
-
-  const { esReservada, esCancelada, esPagada, esAbonada, bonoCancelado } =
-    computeBonoTicketFlags({
-      estado: estadoNorm,
-      tieneCliente,
-      deudaNum,
-    })
 
   const { principal, gift } = getPrincipalGift(numeros, numero, numeroPrincipal)
   const numDisplay = principal ?? numero
-
-  const abonosParaBono = coalesceAbonosParaBono({
-    abonos,
-    totalAbonado: totalAbonadoNum,
-  })
-
-  const bonoDetalle = resolveBonoFooterDetalle({
-    bonoCancelado,
-    esAbonada,
-    abonos: abonosParaBono,
-  })
 
   type BarVariant = 'cancelada' | 'bloqueada' | 'reservada' | 'pagada' | 'abonada' | 'disponible'
 
   let barLabel = 'DISPONIBLE'
   let barVariant: BarVariant = 'disponible'
+
+  const esCancelada = estadoNorm === 'ANULADA' || estadoNorm === 'CANCELADA'
+  const esReservada = estadoNorm === 'RESERVADA'
+  const esPagada =
+    estadoNorm === 'PAGADA' ||
+    estadoNorm === 'CON_PAGO' ||
+    estadoNorm === 'PAGADO' ||
+    estadoNorm === 'VENDIDA' ||
+    (tieneCliente &&
+      deudaNum === 0 &&
+      !['DISPONIBLE', 'RESERVADA'].includes(estadoNorm) &&
+      estadoNorm !== 'ABONADA')
+  const esAbonada =
+    estadoNorm === 'ABONADA' ||
+    (tieneCliente && (deudaNum ?? 0) > 0 && !esPagada && !esReservada)
 
   if (esCancelada) {
     barLabel = 'BOLETA CANCELADA'
@@ -172,21 +172,44 @@ export default function BoletaTicket(props: BoletaTicketProps) {
     barVariant !== 'disponible' &&
     tieneCliente
 
-  const bonoAbonoCount = bonoDetalle.kind === 'abonos' ? bonoDetalle.lineas.length : 0
+  const saldoShow =
+    typeof deudaNum === 'number'
+      ? deudaNum
+      : esAbonada && precioNum
+        ? Math.max(0, precioNum - totalAbonadoNum)
+        : esPagada
+          ? 0
+          : precioNum ?? 0
 
-  const ticketHeight = Math.max(artHeight, BOLETA_DEFAULT_HEIGHT)
+  const abonoShow =
+    totalAbonadoNum > 0
+      ? totalAbonadoNum
+      : esPagada && precioNum
+        ? precioNum
+        : 0
 
-  const bonoBandPx = bonoFooterHeightPx(ticketHeight)
-  const bonoFooterEm = Math.max(9, Math.round(bonoBandPx * 0.2))
-  const bonoAbonoLinePx =
-    bonoAbonoCount > 0 ? bonoAbonoLineFontPx(bonoBandPx, bonoAbonoCount) : 0
-  const bonoAbonoGapPx = bonoAbonoCount > 0 ? bonoAbonoLinesGapPx(bonoAbonoCount) : 0
-  const bonoCanceladoPx = Math.max(16, Math.round(bonoBandPx * 0.54))
-  const numeroFooterEm = Math.max(8, Math.round(bonoNumeroHeightPx(ticketHeight) * 0.21))
+  const bonoFlags = computeBonoTicketFlags({
+    estado: estadoNorm,
+    tieneCliente,
+    deudaNum: typeof deudaNum === 'number' ? deudaNum : saldoShow,
+  })
+  const mostrarBonoAbonos =
+    tieneCliente &&
+    !esCancelada &&
+    barVariant !== 'disponible' &&
+    (esAbonada || bonoFlags.esAbonada || (saldoShow > 0 && barVariant !== 'bloqueada'))
+  const bonoDetalle = resolveBonoFooterDetalle({
+    bonoCancelado: bonoFlags.bonoCancelado || barVariant === 'pagada',
+    mostrarAbonos: mostrarBonoAbonos,
+    abonos: abonosNormalizados,
+    totalAbonado: totalAbonadoNum,
+  })
+
+  const ticketHeight = boletaTicketTotalHeight(Math.max(artHeight, BOLETA_ART_DEFAULT_HEIGHT))
 
   return (
     <div
-      className="boleta-ticket boleta-ticket--oficial"
+      className="boleta-ticket boleta-ticket--oficial boleta-ticket--vertical"
       style={{
         width: `${BOLETA_WIDTH}px`,
         height: `${ticketHeight}px`,
@@ -194,75 +217,8 @@ export default function BoletaTicket(props: BoletaTicketProps) {
       }}
     >
       <div
-        className="boleta-ticket__left"
-        style={{ width: `${BOLETA_LEFT_WIDTH}px`, height: `${ticketHeight}px` }}
-      >
-        <div className="boleta-ticket__rules">
-          <p>- Boleta sin pagar no juega</p>
-          <p>- Juega hasta quedar en</p>
-          <p>&nbsp;&nbsp;poder del público</p>
-        </div>
-
-        <div className={`boleta-ticket__estado-bar boleta-ticket__estado-bar--${barVariant}`}>
-          {barLabel}
-        </div>
-
-        {esCancelada && (
-          <p className="boleta-ticket__cliente" style={{ fontWeight: 700 }}>
-            Esta boleta no tiene validez
-          </p>
-        )}
-
-        {esReservada && !tieneCliente && (
-          <p className="boleta-ticket__cliente">Boleta bloqueada momentáneamente</p>
-        )}
-
-        {esAbonada && typeof deudaNum === 'number' && deudaNum > 0 && (
-          <p className="boleta-ticket__deuda">Deuda: ${deudaNum.toLocaleString('es-CO')}</p>
-        )}
-
-        {esAbonada && totalAbonadoNum != null && totalAbonadoNum > 0 && (
-          <p className="boleta-ticket__abonado">
-            Abonó: ${totalAbonadoNum.toLocaleString('es-CO')}
-          </p>
-        )}
-
-        {showCliente && (
-          <div className="boleta-ticket__cliente">
-            <p>A nombre de:</p>
-            <p className="boleta-ticket__cliente-name">{clienteInfo?.nombre ?? '—'}</p>
-            {!hideIdentificacion && (
-              <p className="boleta-ticket__cliente-direccion">
-                {(clienteInfo?.direccion ?? '').trim() || '—'}
-              </p>
-            )}
-          </div>
-        )}
-
-        {!hideQr && (
-          <img src={qrUrl} alt="QR" className="boleta-ticket__qr" crossOrigin="anonymous" />
-        )}
-
-        {nota ? <p className="boleta-ticket__nota">{nota}</p> : null}
-
-        <div className="boleta-ticket__numero-grande">
-          #{String(numDisplay ?? 0).padStart(4, '0')}
-        </div>
-        {gift != null && (
-          <div className="boleta-ticket__regalo-line">
-            + #{String(gift).padStart(4, '0')}
-          </div>
-        )}
-        {typeof precioNum === 'number' && precioNum > 0 && (
-          <div className="boleta-ticket__precio-grande">
-            ${precioNum.toLocaleString('es-CO')}
-          </div>
-        )}
-      </div>
-
-      <div
-        className="boleta-ticket__right"
-        style={{ width: `${BOLETA_RIGHT_WIDTH}px`, height: `${ticketHeight}px` }}
+        className="boleta-ticket__art"
+        style={{ width: `${BOLETA_WIDTH}px`, height: `${artHeight}px` }}
       >
         {hasImagen && !imageError && imagen ? (
           <img
@@ -272,13 +228,13 @@ export default function BoletaTicket(props: BoletaTicketProps) {
             onLoad={(e) => {
               const img = e.currentTarget
               if (img.naturalWidth > 0) {
-                setArtHeight(boletaHeightForImage(img.naturalWidth, img.naturalHeight))
+                setArtHeight(boletaArtHeightForImage(img.naturalWidth, img.naturalHeight))
               }
             }}
             onError={() => setImageError(true)}
           />
         ) : (
-          <div className="boleta-ticket__right-fallback">
+          <div className="boleta-ticket__art-fallback">
             <div>
               <p>
                 <strong>{rifaNombre}</strong>
@@ -287,73 +243,88 @@ export default function BoletaTicket(props: BoletaTicketProps) {
             </div>
           </div>
         )}
-        <div
-          className="boleta-bono-footer"
-          style={{
-            bottom: BOLETA_ARTE_BONO.bottom,
-            gap: BOLETA_ARTE_BONO.gap,
-            paddingRight: BOLETA_ARTE_BONO.right,
-          }}
-        >
+      </div>
+
+      <div
+        className="boleta-ticket__footer"
+        style={{ minHeight: `${BOLETA_FOOTER_HEIGHT}px` }}
+      >
+        <div className="boleta-ticket__footer-row boleta-ticket__footer-row--top">
+          <div className="boleta-ticket__rules">
+            <p>• boleta sin pagar no juega</p>
+            <p>• valida hasta el dia del sorteo</p>
+            <p>• juega hasta quedar en poder del publico</p>
+          </div>
+          <BoletaBonoCancelacion detalle={bonoDetalle} />
+          {!esCancelada && barVariant !== 'disponible' ? (
+            <div className="boleta-ticket__footer-amounts">
+              <p className="boleta-ticket__footer-abono">
+                <span className="boleta-ticket__amount-label">Abono</span>{' '}
+                <span className="boleta-ticket__amount-value">{fmtMoney(abonoShow)}</span>
+              </p>
+              <p className="boleta-ticket__footer-saldo">
+                <span className="boleta-ticket__amount-label">Saldo pendiente</span>{' '}
+                <span className="boleta-ticket__amount-value">{fmtMoney(saldoShow)}</span>
+              </p>
+            </div>
+          ) : (
+            <div aria-hidden className="boleta-ticket__footer-top-spacer" />
+          )}
           <div
-            className="boleta-bono-footer__numero"
-            style={{
-              width: BOLETA_ARTE_BONO.numeroWidth,
-              height: `${bonoNumeroHeightPx(ticketHeight)}px`,
-              flex: `0 0 auto`,
-              fontSize: `${numeroFooterEm}px`,
-            }}
+            className={`boleta-ticket__estado-pill boleta-ticket__estado-pill--${barVariant}`}
           >
-            <span className="boleta-bono-footer__numero-principal">
-              {String(numDisplay ?? 0).padStart(4, '0')}
-            </span>
-            {gift != null && (
-              <span className="boleta-bono-footer__numero-regalo">
-                +{String(gift).padStart(4, '0')}
-              </span>
+            {barLabel}
+          </div>
+        </div>
+
+        <div className="boleta-ticket__footer-row boleta-ticket__footer-row--bottom">
+          <div className="boleta-ticket__footer-cliente">
+            {esCancelada && (
+              <p className="boleta-ticket__cliente-invalid">Esta boleta no tiene validez</p>
+            )}
+            {esReservada && !tieneCliente && (
+              <p className="boleta-ticket__cliente-invalid">Boleta bloqueada momentáneamente</p>
+            )}
+            {showCliente && (
+              <>
+                <p className="boleta-ticket__cliente-label">A nombre de:</p>
+                <p className="boleta-ticket__cliente-name">{clienteInfo?.nombre ?? '—'}</p>
+                {!hideIdentificacion && clienteInfo?.identificacion ? (
+                  <p className="boleta-ticket__cliente-id">CC. {clienteInfo.identificacion}</p>
+                ) : (
+                  <p className="boleta-ticket__cliente-id">
+                    {(clienteInfo?.direccion ?? '').trim() || '—'}
+                  </p>
+                )}
+                {vendedorInfo?.nombre ? (
+                  <div className="boleta-ticket__vendedor">
+                    <p className="boleta-ticket__vendedor-name">
+                      Vendedor: <span>{vendedorInfo.nombre}</span>
+                    </p>
+                    <p className="boleta-ticket__vendedor-tel">
+                      Tel. {vendedorInfo.telefono?.trim() || '—'}
+                    </p>
+                  </div>
+                ) : null}
+              </>
+            )}
+            {nota ? <p className="boleta-ticket__nota">{nota}</p> : null}
+          </div>
+
+          <div className="boleta-ticket__footer-qr">
+            {!hideQr && (
+              <img src={qrUrl} alt="QR" className="boleta-ticket__qr" crossOrigin="anonymous" />
             )}
           </div>
-          <div
-            className={`boleta-bono-footer__bono${
-              bonoDetalle.kind === 'cancelado'
-                ? ' boleta-bono-footer__bono--cancelado'
-                : bonoDetalle.kind === 'abonos'
-                  ? ` boleta-bono-footer__bono--abonos-${Math.min(bonoDetalle.lineas.length, 4)}`
-                  : ''
-            }`}
-            style={{
-              width: BOLETA_ARTE_BONO.bonoWidth,
-              height: `${bonoFooterHeightPx(ticketHeight)}px`,
-              flex: `0 0 auto`,
-              fontSize: `${bonoFooterEm}px`,
-            }}
-          >
-            <div className="boleta-bono-footer__bono-title">BONO DE CANCELACION</div>
-            {bonoDetalle.kind === 'abonos' && (
-              <div
-                className="boleta-bono-footer__bono-abonos"
-                style={{ gap: `${bonoAbonoGapPx}px` }}
-              >
-                {bonoDetalle.lineas.map((linea, idx) => (
-                  <div
-                    key={`${linea.fechaLabel}-${linea.monto}-${idx}`}
-                    className="boleta-bono-footer__bono-abono-linea"
-                    style={{ fontSize: `${bonoAbonoLinePx}px`, lineHeight: bonoAbonoCount >= 4 ? 1.05 : 1.15 }}
-                  >
-                    <span className="boleta-bono-footer__bono-abono-monto">{formatMontoBono(linea.monto)}</span>
-                    <span className="boleta-bono-footer__bono-abono-sep" aria-hidden>
-                      ·
-                    </span>
-                    <span className="boleta-bono-footer__bono-abono-fecha">{linea.fechaLabel}</span>
-                  </div>
-                ))}
-              </div>
+
+          <div className="boleta-ticket__footer-num">
+            <div className="boleta-ticket__numero-grande">
+              #{String(numDisplay ?? 0).padStart(4, '0')}
+            </div>
+            {gift != null && (
+              <div className="boleta-ticket__regalo-line">+ #{String(gift).padStart(4, '0')}</div>
             )}
-            {bonoDetalle.kind === 'cancelado' && (
-              <div className="boleta-bono-footer__bono-estado" style={{ fontSize: `${bonoCanceladoPx}px` }}>
-                CANCELADO
-              </div>
-            )}
+            <p className="boleta-ticket__numeracion-legal">numeracion autorizada 0000 a 10000</p>
           </div>
         </div>
       </div>

@@ -1,47 +1,57 @@
-/** Panel izquierdo (QR, estado, número) */
-export const BOLETA_LEFT_WIDTH = 210
+/** Ancho total del ticket (vertical: arte arriba + datos abajo). */
+export const BOLETA_WIDTH = 800
 
-/** Panel derecho (arte del proyecto) */
-export const BOLETA_RIGHT_WIDTH = 590
+/** Franja inferior con reglas, abono/deuda, cliente, QR y número. */
+export const BOLETA_FOOTER_HEIGHT = 268
 
-/** Ancho total del ticket */
-export const BOLETA_WIDTH = BOLETA_LEFT_WIDTH + BOLETA_RIGHT_WIDTH
+/** Ancho máximo en pantalla (el ticket sigue renderizándose a 800px; el wrapper escala). */
+export const BOLETA_PREVIEW_MAX_WIDTH = 360
+
+/** Altura máxima visible en pantalla (misma escala proporcional que el ancho). */
+export const BOLETA_PREVIEW_MAX_HEIGHT = 480
 
 /**
- * Altura por defecto según arte oficial (2504×1417 px en storage).
- * 590 × (1417/2504) ≈ 334
+ * Altura del arte según banner oficial (2504×1417) a ancho completo.
  */
-export const BOLETA_DEFAULT_HEIGHT = Math.round(
-  BOLETA_RIGHT_WIDTH * (1417 / 2504)
-)
+export const BOLETA_ART_DEFAULT_HEIGHT = Math.round(BOLETA_WIDTH * (1417 / 2504))
 
-/** Calcula la altura del ticket para que el arte llene el panel sin márgenes. */
+/** Altura total por defecto del ticket vertical. */
+export const BOLETA_DEFAULT_HEIGHT = BOLETA_ART_DEFAULT_HEIGHT + BOLETA_FOOTER_HEIGHT
+
+/** @deprecated Layout horizontal — usar BOLETA_WIDTH */
+export const BOLETA_RIGHT_WIDTH = BOLETA_WIDTH
+
+/** @deprecated Layout horizontal */
+export const BOLETA_LEFT_WIDTH = 210
+
+/** Calcula altura solo del panel de arte (sin franja inferior). */
+export function boletaArtHeightForImage(naturalWidth: number, naturalHeight: number): number {
+  if (!naturalWidth || !naturalHeight) return BOLETA_ART_DEFAULT_HEIGHT
+  return Math.round(BOLETA_WIDTH * (naturalHeight / naturalWidth))
+}
+
+/** @deprecated usar boletaArtHeightForImage */
 export function boletaHeightForImage(naturalWidth: number, naturalHeight: number): number {
-  if (!naturalWidth || !naturalHeight) return BOLETA_DEFAULT_HEIGHT
-  return Math.round(BOLETA_RIGHT_WIDTH * (naturalHeight / naturalWidth))
+  return boletaArtHeightForImage(naturalWidth, naturalHeight)
+}
+
+export function boletaTicketTotalHeight(artHeight: number): number {
+  return artHeight + BOLETA_FOOTER_HEIGHT
 }
 
 /**
- * Bono + número sobre el arte (referencia 2504×1417 Combo Toyotas).
- * Dos rectángulos blancos separados: número (pequeño) | hueco | bono (ancho).
+ * Bono sobre arte (solo layout horizontal legacy en exports antiguos).
  */
 export const BOLETA_ARTE_BONO = {
-  /** Margen al borde derecho del arte */
   right: '0.92%',
   bottom: '1.72%',
-  /** Altura del recuadro “BONO DE CANCELACION” (% del alto del arte) */
   height: '15%',
-  /** Altura del recuadro del número (más bajo que el bono) */
   numeroHeight: '8.65%',
-  /** Separación entre cajas (% del ancho del arte) */
   gap: '0.9%',
-  /** Caja del número (cuadro estrecho a la izquierda) */
   numeroWidth: '6.75%',
-  /** Caja del bono (mucho más ancha que la del número) */
   bonoWidth: '35.2%',
 } as const
 
-/** Altura en px del bloque bono+número según alto del ticket */
 export function bonoFooterHeightPx(ticketHeight: number): number {
   const pct = parseFloat(BOLETA_ARTE_BONO.height) / 100
   return Math.round(ticketHeight * pct)

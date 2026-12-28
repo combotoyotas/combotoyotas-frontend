@@ -11,6 +11,7 @@ export interface VendedorInfo {
   id: string
   nombre: string
   email?: string
+  telefono?: string | null
 }
 
 export interface InventarioInfo {

@@ -25,6 +25,7 @@ import {
   type AbonoBonoLine,
 } from '@/utils/boletaBonoFooter'
 import type { VentasCarritoCompletada } from '@/lib/ventasNuevaDraft'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
 
 function abonosParaBoletaEnTicket(
   boleta: { id: string; abonos?: AbonoBonoLine[] },
@@ -178,6 +179,22 @@ export default function CarritoVentas({
       ),
     [cliente, ventaResponse]
   )
+
+  const vendedorBoleta = useMemo(() => {
+    const fromVenta = ventaResponse
+      ? resolveBoletaVendedorDisplay({
+          vendedor_nombre: ventaResponse.vendedor_nombre,
+          vendedor_telefono: ventaResponse.vendedor_telefono,
+        })
+      : null
+    if (fromVenta) return fromVenta
+    const u = TokenManager.getUser()
+    if (!u?.nombre) return null
+    return resolveBoletaVendedorDisplay({
+      vendedor_nombre: u.nombre,
+      vendedor_telefono: u.telefono,
+    })
+  }, [ventaResponse])
 
   const reservaDeshabilitada =
     procesando ||
@@ -657,6 +674,7 @@ export default function CarritoVentas({
                         ? precioBoleta
                         : undefined
                   }
+                  vendedorInfo={vendedorBoleta}
                 />
               </ResponsiveBoletaWrapper>
                 </div>

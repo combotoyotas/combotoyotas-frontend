@@ -12,6 +12,7 @@ import type { BoletaDetail } from '@/types/boleta'
 import type { Rifa } from '@/types/rifa'
 import { getBoletaEstadoMenuInfo } from '@/utils/boletaEstadoMenu'
 import { boletaDetailTicketElementId } from '@/lib/boletaDescargarDesdeDetalle'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
 
 interface BoletaDetailProps {
   boleta: BoletaDetail
@@ -26,6 +27,15 @@ export default function BoletaDetail({ boleta, onPrint, onBoletaUpdated }: Bolet
   const [savingNota, setSavingNota] = useState(false)
 
   const estadoMenuInfo = useMemo(() => getBoletaEstadoMenuInfo(boleta), [boleta])
+  const vendedorBoleta = useMemo(
+    () =>
+      resolveBoletaVendedorDisplay({
+        venta_vendedor_info: boleta.venta_vendedor_info,
+        vendedor_info: boleta.vendedor_info,
+        vendedor_nombre: boleta.vendedor_nombre,
+      }),
+    [boleta]
+  )
   const rifaInfoMinima = useMemo<Rifa | null>(
     () =>
       boleta.rifa_nombre
@@ -82,7 +92,7 @@ export default function BoletaDetail({ boleta, onPrint, onBoletaUpdated }: Bolet
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* Ticket Preview */}
-      <div className="bg-white rounded-xl sm:rounded-lg shadow-lg border border-slate-200 p-4 sm:p-6 overflow-hidden">
+      <div className="bg-white rounded-xl sm:rounded-lg shadow-lg border border-slate-200 p-4 sm:p-6 overflow-hidden max-w-xl mx-auto w-full">
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start mb-4">
           <div className="min-w-0">
             <h3 className="text-base sm:text-lg font-semibold text-slate-900">Vista de Boleta</h3>
@@ -122,6 +132,7 @@ export default function BoletaDetail({ boleta, onPrint, onBoletaUpdated }: Bolet
             precio={boleta.boleta_financiero?.precio_boleta}
             nota={boleta.nota}
             abonos={boleta.abonos}
+            vendedorInfo={vendedorBoleta}
           />
         </ResponsiveBoletaWrapper>
         </div>

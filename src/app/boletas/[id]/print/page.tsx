@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import { boletaApi } from '@/lib/boletaApi'
 import BoletaTicket from '@/components/BoletaTicket'
@@ -9,6 +9,7 @@ import { downloadBoletaImage, isMobileDevice } from '@/utils/downloadBoletaImage
 import { getModuleLastPath } from '@/lib/moduleLastPath'
 import { isAdminRole, readUserRolFromStorage } from '@/lib/moduleSessionCache'
 import type { BoletaDetail } from '@/types/boleta'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
 
 export default function BoletaPrintPage() {
   const params = useParams()
@@ -19,6 +20,18 @@ export default function BoletaPrintPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState(false)
+
+  const vendedorBoleta = useMemo(
+    () =>
+      boleta
+        ? resolveBoletaVendedorDisplay({
+            venta_vendedor_info: boleta.venta_vendedor_info,
+            vendedor_info: boleta.vendedor_info,
+            vendedor_nombre: boleta.vendedor_nombre,
+          })
+        : null,
+    [boleta]
+  )
 
   // Helper to build filename: boleta_0001_CC_123456 or boleta_0001
   const buildFilename = useCallback((b: BoletaDetail) => {
@@ -199,6 +212,7 @@ export default function BoletaPrintPage() {
             precio={boleta.boleta_financiero?.precio_boleta}
             nota={boleta.nota}
             abonos={boleta.abonos}
+            vendedorInfo={vendedorBoleta}
           />
         </ResponsiveBoletaWrapper>
       </div>

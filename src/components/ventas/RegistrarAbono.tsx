@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ventasApi } from '@/lib/ventasApi'
 import { getStorageImageUrl } from '@/lib/storageImageUrl'
@@ -15,6 +15,7 @@ import { formatBoletaNumeros } from '@/utils/formatBoletaNumeros'
 import PrincipalGiftLabel from '@/components/ventas/PrincipalGiftLabel'
 import { formatRegistradoConRol } from '@/utils/formatAbonoRegistradoPor'
 import { ajustesApi, type LineaVentaItem, type MedioPagoItem } from '@/lib/ajustesApi'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
 import { TokenManager } from '@/utils/auth'
 import VentasMobileActionBar from '@/components/ventas/VentasMobileActionBar'
 import { buildClienteInfoForTicket } from '@/lib/boletaClienteInfo'
@@ -93,6 +94,7 @@ interface VentaNormalizada {
   created_at?: string
   vendedor_nombre?: string | null
   vendedor_email?: string | null
+  vendedor_telefono?: string | null
   abonos: AbonoVenta[]
   boletas?: BoletaVenta[]
 }
@@ -155,6 +157,7 @@ function normalizarVenta(d: any): VentaNormalizada {
     created_at: d.created_at,
     vendedor_nombre: d.vendedor_nombre ?? null,
     vendedor_email: d.vendedor_email ?? null,
+    vendedor_telefono: d.vendedor_telefono ?? null,
     abonos: d.abonos ?? [],
     boletas: d.boletas ?? [],
   }
@@ -229,6 +232,17 @@ export default function RegistrarAbono({
   const [lineaVentaId, setLineaVentaId] = useState('')
   const [esVendedor, setEsVendedor] = useState(false)
   const [requiereLinea, setRequiereLinea] = useState(false)
+
+  const vendedorBoleta = useMemo(
+    () =>
+      venta
+        ? resolveBoletaVendedorDisplay({
+            vendedor_nombre: venta.vendedor_nombre,
+            vendedor_telefono: venta.vendedor_telefono,
+          })
+        : null,
+    [venta]
+  )
 
   useEffect(() => {
     cargarDetalle()
@@ -667,6 +681,7 @@ export default function RegistrarAbono({
                       nota={b.nota}
                       abonos={b.abonos}
                       totalAbonado={b.total_pagado_boleta}
+                      vendedorInfo={vendedorBoleta}
                     />
                   </ResponsiveBoletaWrapper>
                 </div>

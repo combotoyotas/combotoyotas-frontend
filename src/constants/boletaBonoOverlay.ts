@@ -46,6 +46,7 @@ function bonoDetalleHtml(
     const cancelPx = Math.max(16, Math.round(bandBonoPx * 0.54))
     return `<div style="flex:1 1 auto;display:flex;align-items:center;justify-content:center;width:100%;min-height:0;margin-top:2px;padding:0 2px 2px;font-size:${cancelPx}px;font-weight:800;color:#15803d;letter-spacing:0.05em;line-height:1;text-align:center;">CANCELADO</div>`
   }
+  if (detalle.kind === 'pendiente') return ''
   if (detalle.kind !== 'abonos') return ''
   const n = detalle.lineas.length
   const linePx = bonoAbonoLineFontPx(bandBonoPx, n)
@@ -74,8 +75,9 @@ export function BOLETA_BONO_FOOTER_HTML(
   const abonosCoalesced = coalesceAbonosParaBono({ abonos, totalAbonado })
   const detalle = resolveBonoFooterDetalle({
     bonoCancelado,
-    esAbonada,
+    mostrarAbonos: esAbonada,
     abonos: abonosCoalesced,
+    totalAbonado,
   })
   const detalleHtml = bonoDetalleHtml(detalle, bandBonoPx)
 

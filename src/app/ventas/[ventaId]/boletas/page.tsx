@@ -10,6 +10,8 @@ import ResponsiveBoletaWrapper from '@/components/ResponsiveBoletaWrapper'
 import { downloadBoletaImage } from '@/utils/downloadBoletaImage'
 import { formatBoletaNumeros, normalizeNumeros } from '@/utils/formatBoletaNumeros'
 import { buildClienteInfoForTicket } from '@/lib/boletaClienteInfo'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
+import type { VendedorInfo } from '@/types/boleta'
 
 interface AbonoBoletaInfo {
   id?: string
@@ -44,6 +46,7 @@ export default function VentasBoletasPage() {
   const [rifaNombre, setRifaNombre] = useState('')
   const [boletas, setBoletas] = useState<BoletaInfo[]>([])
   const [estadoVenta, setEstadoVenta] = useState('')
+  const [vendedorBoleta, setVendedorBoleta] = useState<VendedorInfo | null>(null)
 
   useEffect(() => {
     if (!ventaId) return
@@ -67,6 +70,12 @@ export default function VentasBoletasPage() {
       setRifaNombre(data.rifa_nombre ?? '')
       setBoletas(data.boletas ?? [])
       setEstadoVenta(data.estado_venta ?? '')
+      setVendedorBoleta(
+        resolveBoletaVendedorDisplay({
+          vendedor_nombre: data.vendedor_nombre,
+          vendedor_telefono: data.vendedor_telefono,
+        })
+      )
     } catch (err: any) {
       setError(err?.message ?? 'Error al cargar la venta')
     } finally {
@@ -210,6 +219,7 @@ export default function VentasBoletasPage() {
                       nota={boleta.nota}
                       abonos={boleta.abonos}
                       totalAbonado={boleta.total_pagado_boleta}
+                      vendedorInfo={vendedorBoleta}
                     />
                 </ResponsiveBoletaWrapper>
               </div>

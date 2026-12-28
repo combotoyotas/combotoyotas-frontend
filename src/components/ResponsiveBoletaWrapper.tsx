@@ -1,13 +1,29 @@
 'use client'
 
 import { useRef, useEffect, useState, ReactNode } from 'react'
-import { BOLETA_WIDTH, BOLETA_DEFAULT_HEIGHT } from '@/constants/boletaDimensions'
+import {
+  BOLETA_WIDTH,
+  BOLETA_DEFAULT_HEIGHT,
+  BOLETA_PREVIEW_MAX_WIDTH,
+  BOLETA_PREVIEW_MAX_HEIGHT,
+} from '@/constants/boletaDimensions'
 
 /**
  * Wrapper que escala visualmente un BoletaTicket para pantallas estrechas.
  * La altura se adapta al ticket real (según proporción del arte del proyecto).
  */
-export default function ResponsiveBoletaWrapper({ children, id }: { children: ReactNode; id?: string }) {
+export default function ResponsiveBoletaWrapper({
+  children,
+  id,
+  maxPreviewWidth = BOLETA_PREVIEW_MAX_WIDTH,
+  maxPreviewHeight = BOLETA_PREVIEW_MAX_HEIGHT,
+}: {
+  children: ReactNode
+  id?: string
+  /** Pasar BOLETA_WIDTH para vista 1:1 (p. ej. prueba de plantilla). */
+  maxPreviewWidth?: number
+  maxPreviewHeight?: number
+}) {
   const containerRef = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -19,7 +35,12 @@ export default function ResponsiveBoletaWrapper({ children, id }: { children: Re
       const parentWidth =
         containerRef.current.parentElement?.clientWidth ?? containerRef.current.clientWidth
       const usable = Math.max(0, parentWidth - 8)
-      const newScale = usable < BOLETA_WIDTH ? usable / BOLETA_WIDTH : 1
+      const cap = Math.min(BOLETA_WIDTH, Math.max(120, maxPreviewWidth))
+      const targetWidth = Math.min(usable, cap)
+      const scaleW = targetWidth / BOLETA_WIDTH
+      const hCap = Math.max(160, maxPreviewHeight)
+      const scaleH = hCap / ticketHeight
+      const newScale = Math.min(scaleW, scaleH)
       setScale(newScale)
     }
 
@@ -34,7 +55,7 @@ export default function ResponsiveBoletaWrapper({ children, id }: { children: Re
       ro.disconnect()
       window.removeEventListener('resize', updateScale)
     }
-  }, [])
+  }, [maxPreviewWidth, maxPreviewHeight, ticketHeight])
 
   useEffect(() => {
     const inner = innerRef.current

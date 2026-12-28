@@ -375,9 +375,10 @@ main {
   box-shadow: var(--shadow-sm);
 }
 
-/* ===== Boleta oficial (panel blanco + imagen + bono cancelación) ===== */
+/* ===== Boleta oficial vertical (arte arriba + datos abajo) ===== */
 .boleta-ticket.boleta-ticket--oficial {
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: #fff;
   color: #111;
@@ -385,6 +386,305 @@ main {
   font-family: Helvetica, Arial, sans-serif;
   user-select: text;
   box-sizing: border-box;
+}
+
+.boleta-ticket--oficial .boleta-ticket__art {
+  flex-shrink: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #0c2f36;
+}
+
+.boleta-ticket--oficial .boleta-ticket__art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center top;
+}
+
+.boleta-ticket--oficial .boleta-ticket__art-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
+  text-align: center;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  border-top: 1px solid #111;
+  background: #fff;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-row--top {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(132px, 1.35fr) auto auto;
+  gap: 5px 10px;
+  align-items: center;
+  padding: 8px 12px 7px;
+  border-bottom: 1px solid #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono {
+  min-width: 132px;
+  text-align: left;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 2px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono--empty {
+  padding: 0;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-title {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+  color: #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-cancelado {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #15803d;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-pendiente {
+  margin: 3px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #555;
+  line-height: 1.2;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-lines {
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-line {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.12;
+  color: #111;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.boleta-ticket--oficial .boleta-ticket__bono-line .boleta-ticket__bono-dot {
+  opacity: 0.65;
+  margin: 0 0.15em;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-top-spacer {
+  min-width: 0;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-row--bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 124px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: center;
+  padding: 10px 12px 11px;
+  flex: 1;
+}
+
+.boleta-ticket--oficial .boleta-ticket__rules {
+  text-align: left;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-amounts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 182px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-abono,
+.boleta-ticket--oficial .boleta-ticket__footer-saldo,
+.boleta-ticket--oficial .boleta-ticket__footer-deuda {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: right;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-abono {
+  color: #15803d;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-saldo,
+.boleta-ticket--oficial .boleta-ticket__footer-deuda {
+  color: #dc2626;
+}
+
+.boleta-ticket--oficial .boleta-ticket__amount-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  margin-bottom: 1px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-abono .boleta-ticket__amount-label {
+  color: #15803d;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-saldo .boleta-ticket__amount-label,
+.boleta-ticket--oficial .boleta-ticket__footer-deuda .boleta-ticket__amount-label {
+  color: #dc2626;
+}
+
+.boleta-ticket--oficial .boleta-ticket__amount-value {
+  display: block;
+  color: #111;
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill {
+  margin: 0;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-radius: 12px;
+  color: #fff;
+  text-align: center;
+  min-width: 118px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  justify-self: end;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--pagada {
+  background: #15803d;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--abonada {
+  background: #fb923c;
+  color: #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--reservada {
+  background: #2563eb;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--bloqueada {
+  background: #fde047;
+  color: #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--cancelada {
+  background: #dc2626;
+}
+
+.boleta-ticket--oficial .boleta-ticket__estado-pill--disponible {
+  background: #6ee7b7;
+  color: #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-cliente {
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.boleta-ticket--oficial .boleta-ticket__cliente-label {
+  margin: 0 0 3px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.boleta-ticket--oficial .boleta-ticket__cliente-invalid {
+  margin: 0;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__cliente-id {
+  margin: 5px 0 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__vendedor {
+  margin-top: 6px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__vendedor-name {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #111;
+}
+
+.boleta-ticket--oficial .boleta-ticket__vendedor-name span {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.boleta-ticket--oficial .boleta-ticket__vendedor-tel {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #333;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.boleta-ticket--oficial .boleta-ticket__footer-num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  text-align: right;
+  padding-right: 4px;
+}
+
+.boleta-ticket--oficial .boleta-ticket__numeracion-legal {
+  margin: 6px 0 0;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #333;
+  text-transform: lowercase;
 }
 
 .boleta-ticket--oficial .boleta-ticket__left {
@@ -405,11 +705,11 @@ main {
 }
 
 .boleta-ticket--oficial .boleta-ticket__rules {
-  font-size: 9px;
-  line-height: 1.35;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.28;
   color: #111;
-  width: 100%;
-  margin-bottom: 6px;
+  text-align: left;
 }
 
 .boleta-ticket--oficial .boleta-ticket__rules p {
@@ -462,10 +762,13 @@ main {
 }
 
 .boleta-ticket--oficial .boleta-ticket__cliente-name {
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 1.25;
+  font-weight: 800;
+  font-size: 23px;
+  line-height: 1.08;
   word-break: break-word;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .boleta-ticket--oficial .boleta-ticket__cliente-direccion {
@@ -476,17 +779,17 @@ main {
 }
 
 .boleta-ticket--oficial .boleta-ticket__qr {
-  width: 72px;
-  height: 72px;
+  width: 124px;
+  height: 124px;
   object-fit: contain;
   background: #fff;
-  border: 1px solid #111;
-  padding: 3px;
-  margin: 4px 0;
+  border: none;
+  padding: 0;
+  margin: 0;
 }
 
 .boleta-ticket--oficial .boleta-ticket__nota {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1.25;
   width: 100%;
@@ -499,11 +802,12 @@ main {
 }
 
 .boleta-ticket--oficial .boleta-ticket__numero-grande {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
-  margin-top: 6px;
+  font-size: 60px;
+  font-weight: 900;
+  line-height: 0.92;
+  margin: 0;
   color: #111;
+  letter-spacing: -0.03em;
 }
 
 .boleta-ticket--oficial .boleta-ticket__regalo-line {

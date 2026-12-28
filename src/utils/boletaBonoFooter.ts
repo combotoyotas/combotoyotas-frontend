@@ -11,6 +11,7 @@ export const BOLETA_BONO_MAX_ABONOS = 4
 export type BonoFooterDetalle =
   | { kind: 'cancelado' }
   | { kind: 'abonos'; lineas: { monto: number; fechaLabel: string }[]; totalActivos: number }
+  | { kind: 'pendiente' }
   | { kind: 'empty' }
 
 export function formatFechaBono(fecha: string): string {
@@ -149,17 +150,53 @@ export function computeBonoTicketFlags(opts: {
 
 export function resolveBonoFooterDetalle(opts: {
   bonoCancelado: boolean
-  esAbonada: boolean
+  /** Muestra líneas de abono (ABONADA o saldo pendiente con cliente). */
+  mostrarAbonos: boolean
   abonos?: AbonoBonoLine[] | null
+  totalAbonado?: number | null
+  fechaFallback?: string
 }): BonoFooterDetalle {
   if (opts.bonoCancelado) return { kind: 'cancelado' }
-  if (!opts.esAbonada) return { kind: 'empty' }
-  const activos = getAbonosActivosOrdenados(opts.abonos)
-  const visibles = abonosParaBonoFooter(opts.abonos)
+  if (!opts.mostrarAbonos) return { kind: 'empty' }
+
+  const coalesced = coalesceAbonosParaBono({
+    abonos: opts.abonos,
+    totalAbonado: opts.totalAbonado,
+    fechaFallback: opts.fechaFallback,
+  })
+  const activos = getAbonosActivosOrdenados(coalesced)
+  const visibles = abonosParaBonoFooter(coalesced)
   const lineas = visibles.map((a) => ({
     monto: Number(a.monto),
     fechaLabel: formatFechaBono(a.fecha),
   }))
-  if (lineas.length === 0) return { kind: 'empty' }
+  if (lineas.length === 0) return { kind: 'pendiente' }
   return { kind: 'abonos', lineas, totalActivos: activos.length }
+}
+
+const BONO_PANEL_BAND_PX = 64
+
+/** HTML del panel «Bono de cancelación» (pie vertical, entre cláusulas y abono/deuda). */
+export function bonoCancelacionPanelHtml(detalle: BonoFooterDetalle): string {
+  if (detalle.kind === 'empty') {
+    return '<div class="boleta-ticket__bono boleta-ticket__bono--empty" aria-hidden="true"></div>'
+  }
+  const title =
+    '<p class="boleta-ticket__bono-title" style="margin:0;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;line-height:1.15;color:#111;">Bono de cancelación</p>'
+  if (detalle.kind === 'cancelado') {
+    return `<div class="boleta-ticket__bono"><div>${title}</div><p class="boleta-ticket__bono-cancelado" style="margin:2px 0 0;font-size:18px;font-weight:800;color:#15803d;letter-spacing:0.05em;line-height:1;">CANCELADO</p></div>`
+  }
+  if (detalle.kind === 'pendiente') {
+    return `<div class="boleta-ticket__bono"><div>${title}</div><p class="boleta-ticket__bono-pendiente" style="margin:3px 0 0;font-size:11px;font-weight:700;color:#555;line-height:1.2;">Sin abonos</p></div>`
+  }
+  const n = detalle.lineas.length
+  const linePx = bonoAbonoLineFontPx(BONO_PANEL_BAND_PX, n)
+  const gapPx = bonoAbonoLinesGapPx(n)
+  const lines = detalle.lineas
+    .map(
+      (l) =>
+        `<p class="boleta-ticket__bono-line" style="margin:0;font-size:${linePx}px;font-weight:800;line-height:1.12;color:#111;white-space:nowrap;"><span>${formatMontoBono(l.monto)}</span><span style="opacity:0.65;"> · </span><span>${l.fechaLabel}</span></p>`
+    )
+    .join('')
+  return `<div class="boleta-ticket__bono"><div>${title}</div><div class="boleta-ticket__bono-lines" style="margin-top:2px;display:flex;flex-direction:column;gap:${gapPx}px;">${lines}</div></div>`
 }

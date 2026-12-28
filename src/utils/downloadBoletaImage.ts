@@ -1,8 +1,7 @@
 import {
   BOLETA_WIDTH,
-  BOLETA_LEFT_WIDTH,
-  BOLETA_RIGHT_WIDTH,
   BOLETA_DEFAULT_HEIGHT,
+  BOLETA_FOOTER_HEIGHT,
 } from '@/constants/boletaDimensions'
 
 export { BOLETA_WIDTH, BOLETA_DEFAULT_HEIGHT }
@@ -104,7 +103,7 @@ function mountTicketClone(source: HTMLElement): { clone: HTMLElement; host: HTML
 
   clone.style.boxSizing = 'border-box'
   clone.style.display = 'flex'
-  clone.style.flexDirection = 'row'
+  clone.style.flexDirection = 'column'
   clone.style.width = `${BOLETA_WIDTH}px`
   clone.style.height = `${captureHeight}px`
   clone.style.minWidth = `${BOLETA_WIDTH}px`
@@ -113,28 +112,30 @@ function mountTicketClone(source: HTMLElement): { clone: HTMLElement; host: HTML
   clone.style.transform = 'none'
   clone.style.position = 'relative'
 
-  const left = clone.querySelector('.boleta-ticket__left') as HTMLElement | null
-  const right = clone.querySelector('.boleta-ticket__right') as HTMLElement | null
-  if (left) {
-    left.style.flexShrink = '0'
-    left.style.width = `${BOLETA_LEFT_WIDTH}px`
-    left.style.height = `${captureHeight}px`
-    left.style.boxSizing = 'border-box'
-    left.style.overflow = 'hidden'
+  const art = clone.querySelector('.boleta-ticket__art') as HTMLElement | null
+  const footer = clone.querySelector('.boleta-ticket__footer') as HTMLElement | null
+  let artHeight = Math.max(BOLETA_DEFAULT_HEIGHT - BOLETA_FOOTER_HEIGHT, 200)
+  if (art?.style.height) {
+    const n = parseInt(art.style.height, 10)
+    if (Number.isFinite(n) && n > 0) artHeight = n
   }
-  if (right) {
-    right.style.flexShrink = '0'
-    right.style.width = `${BOLETA_RIGHT_WIDTH}px`
-    right.style.height = `${captureHeight}px`
-    right.style.position = 'relative'
-    right.style.overflow = 'hidden'
-    const art = right.querySelector(':scope > img') as HTMLElement | null
-    if (art) {
-      art.style.width = '100%'
-      art.style.height = '100%'
-      art.style.objectFit = 'cover'
-      art.style.display = 'block'
+  if (art) {
+    art.style.flexShrink = '0'
+    art.style.width = `${BOLETA_WIDTH}px`
+    art.style.height = `${artHeight}px`
+    art.style.overflow = 'hidden'
+    const artImg = art.querySelector(':scope > img') as HTMLElement | null
+    if (artImg) {
+      artImg.style.width = '100%'
+      artImg.style.height = '100%'
+      artImg.style.objectFit = 'contain'
+      artImg.style.objectPosition = 'center top'
+      artImg.style.display = 'block'
     }
+  }
+  if (footer) {
+    footer.style.flexShrink = '0'
+    footer.style.height = `${BOLETA_FOOTER_HEIGHT}px`
   }
 
   host.appendChild(clone)

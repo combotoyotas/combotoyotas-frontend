@@ -18,25 +18,29 @@ import { downloadBoletaFromElement } from '@/utils/downloadBoletaImage'
 import {
   BOLETA_BADGE_STYLES,
   BOLETA_BODY_TEXT,
-  BOLETA_CLIENTE_CIUDAD_STYLE,
   BOLETA_CLIENTE_NOMBRE_STYLE,
-  BOLETA_BONO_HTML,
-  BOLETA_LEFT_STYLE,
+  BOLETA_FOOTER_STYLE,
   BOLETA_NUMERO_STYLE,
-  BOLETA_PRECIO_STYLE,
   BOLETA_RULES_HTML,
   BOLETA_TICKET_STYLE,
+  boletaVendedorFooterHtml,
 } from '@/constants/boletaTheme'
+import { resolveBoletaVendedorDisplay } from '@/utils/boletaVendedorDisplay'
 import {
   BOLETA_WIDTH,
-  BOLETA_LEFT_WIDTH,
-  BOLETA_RIGHT_WIDTH,
   BOLETA_DEFAULT_HEIGHT,
-  boletaHeightForImage,
+  BOLETA_FOOTER_HEIGHT,
+  boletaArtHeightForImage,
+  boletaTicketTotalHeight,
 } from '@/constants/boletaDimensions'
 import { formatBoletaNumeros, normalizeNumeros, getPrincipalGift, sanitizeBoletaSearchDigits } from '@/utils/formatBoletaNumeros'
 import { buildClienteInfoForTicket } from '@/lib/boletaClienteInfo'
-import { computeBonoTicketFlags, mapAbonosApiParaBono } from '@/utils/boletaBonoFooter'
+import {
+  bonoCancelacionPanelHtml,
+  coalesceAbonosParaBono,
+  computeBonoTicketFlags,
+  resolveBonoFooterDetalle,
+} from '@/utils/boletaBonoFooter'
 import { boletaEstaBloqueadaSinCliente, getBoletaEstadoMenuInfo } from '@/utils/boletaEstadoMenu'
 import { ventasPublicasApi } from '@/lib/ventasPublicasApi'
 import { ajustesApi, type LineaVentaItem } from '@/lib/ajustesApi'
@@ -719,16 +723,17 @@ export default function BoletaList({
         console.warn('[Descarga] No hay URL de imagen para las boletas')
       }
 
-      let ticketHeight = BOLETA_DEFAULT_HEIGHT
+      let artHeight = BOLETA_DEFAULT_HEIGHT - BOLETA_FOOTER_HEIGHT
       if (imagenDataUrl) {
-        ticketHeight = await new Promise<number>((resolve) => {
+        artHeight = await new Promise<number>((resolve) => {
           const img = new Image()
           img.onload = () =>
-            resolve(boletaHeightForImage(img.naturalWidth, img.naturalHeight))
-          img.onerror = () => resolve(BOLETA_DEFAULT_HEIGHT)
+            resolve(boletaArtHeightForImage(img.naturalWidth, img.naturalHeight))
+          img.onerror = () => resolve(BOLETA_DEFAULT_HEIGHT - BOLETA_FOOTER_HEIGHT)
           img.src = imagenDataUrl
         })
       }
+      const ticketHeight = boletaTicketTotalHeight(artHeight)
 
       // 3) Crear contenedor reutilizable fuera del viewport
       const container = document.createElement('div')
@@ -793,37 +798,68 @@ export default function BoletaList({
             deudaNum: deudaBono,
           })
 
-        let estadoHTML = ''
-        const ciudadTicket = buildClienteInfoForTicket(boleta.cliente_info)
-        const ciudadCliente = (ciudadTicket?.direccion ?? '').trim() || '—'
-        const bloqueCliente = () =>
-          `<div style="${BOLETA_BODY_TEXT}"><p style="margin:0">A nombre de:</p><p style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p style="${BOLETA_CLIENTE_CIUDAD_STYLE}">${ciudadCliente}</p></div>`
-
+        let barLabel = 'DISPONIBLE'
+        let barVariant = 'disponible'
         if (esCancelada) {
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.cancelada}">BOLETA CANCELADA</div><p style="${BOLETA_BODY_TEXT};font-weight:700;">Esta boleta no tiene validez</p>`
-        } else if (esReservada && tieneCliente) {
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.reservada}">RESERVADA</div>${bloqueCliente()}`
+          barLabel = 'BOLETA CANCELADA'
+          barVariant = 'cancelada'
         } else if (esReservada && !tieneCliente) {
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.bloqueada}">BLOQUEADA</div><p style="${BOLETA_BODY_TEXT}">Boleta bloqueada momentáneamente</p>`
+          barLabel = 'BLOQUEADA'
+          barVariant = 'bloqueada'
+        } else if (esReservada) {
+          barLabel = 'RESERVADA'
+          barVariant = 'reservada'
         } else if (esPagada) {
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.pagada}">PAGADA</div>${bloqueCliente()}`
+          barLabel = 'PAGADA'
+          barVariant = 'pagada'
         } else if (esAbonada) {
-          const saldo = fin ? fin.saldo_pendiente : (precioNum ? precioNum : 0)
-          let totalAb = fin?.total_pagado ?? 0
-          if (!totalAb && abonosMap[boleta.id]?.length) {
-            totalAb = abonosMap[boleta.id]
-              .filter((a) => (a.estado ?? '').toString().toUpperCase() !== 'ANULADO')
-              .reduce((s, a) => s + (Number(a.monto) || 0), 0)
-          }
-          const abonoLine =
-            totalAb > 0
-              ? `<p style="${BOLETA_BODY_TEXT};font-weight:700;color:#15803d;margin:0 0 4px">Abonó: $${totalAb.toLocaleString('es-CO')}</p>`
-              : ''
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.abonada}">ABONADA</div><p style="${BOLETA_BODY_TEXT};font-weight:700;color:#b45309;margin:0 0 4px">Deuda: $${saldo.toLocaleString('es-CO')}</p>${abonoLine}${bloqueCliente()}`
-        } else {
-          estadoHTML = `<div style="${BOLETA_BADGE_STYLES.disponible}">DISPONIBLE</div>`
+          barLabel = 'ABONADA'
+          barVariant = 'abonada'
         }
+
+        const saldo = fin
+          ? fin.saldo_pendiente
+          : esAbonada && precioNum
+            ? precioNum
+            : esPagada
+              ? 0
+              : precioNum ?? 0
+        let totalAb = fin?.total_pagado ?? 0
+        if (!totalAb && abonosMap[boleta.id]?.length) {
+          totalAb = abonosMap[boleta.id]
+            .filter((a) => (a.estado ?? '').toString().toUpperCase() !== 'ANULADO')
+            .reduce((s, a) => s + (Number(a.monto) || 0), 0)
+        }
+        if (esPagada && !totalAb && precioNum) totalAb = precioNum
+
+        const ciudadTicket = buildClienteInfoForTicket(boleta.cliente_info)
+        const ccCliente = (boleta.cliente_info?.identificacion ?? '').trim()
+        const ciudadCliente = (ciudadTicket?.direccion ?? '').trim() || '—'
+        const clienteSub = ccCliente ? `CC. ${ccCliente}` : ciudadCliente
+        const showCliente =
+          !esCancelada &&
+          !(esReservada && !tieneCliente) &&
+          barVariant !== 'disponible' &&
+          tieneCliente
+
         void reservadaHastaFmt
+
+        const abonosCoalesced = coalesceAbonosParaBono({
+          abonos: abonosMap[boleta.id],
+          totalAbonado: totalAb,
+        })
+        const mostrarBonoAbonos =
+          tieneCliente &&
+          !esCancelada &&
+          barVariant !== 'disponible' &&
+          (esAbonada || saldo > 0)
+        const bonoDetalle = resolveBonoFooterDetalle({
+          bonoCancelado: bonoCancelado || barVariant === 'pagada',
+          mostrarAbonos: mostrarBonoAbonos,
+          abonos: abonosCoalesced,
+          totalAbonado: totalAb,
+        })
+        const bonoHtml = bonoCancelacionPanelHtml(bonoDetalle)
 
         const qrSrc = boleta.qr_url || ''
         const { principal, gift, ordered } = getPrincipalGift(
@@ -835,7 +871,7 @@ export default function BoletaList({
           gift != null
             ? `Principal #${String(principal).padStart(4, '0')} · Regalo #${String(gift).padStart(4, '0')}`
             : `Principal #${String(principal ?? boleta.numero).padStart(4, '0')}`
-        const numsHtml = `<div style="${BOLETA_NUMERO_STYLE}">#${String(principal ?? 0).padStart(4, '0')}</div>${
+        const numsHtml = `<div class="boleta-ticket__numero-grande" style="${BOLETA_NUMERO_STYLE}">#${String(principal ?? 0).padStart(4, '0')}</div>${
           gift != null
             ? `<div style="font-size:11px;font-weight:700;color:#333;margin-top:2px;text-align:center;">+ #${String(gift).padStart(4, '0')}</div>`
             : ''
@@ -843,33 +879,60 @@ export default function BoletaList({
         void ordered
         void numsLabel
 
-        const rightContent = imagenDataUrl
-          ? `<img src="${imagenDataUrl}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
+        const artContent = imagenDataUrl
+          ? `<img src="${imagenDataUrl}" style="width:100%;height:100%;object-fit:contain;object-position:center top;display:block;" alt="" />`
           : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f5f5f5;text-align:center;color:#111;"><div><p style="font-weight:700">${rifaInfo?.nombre || 'Proyecto'}</p><p>#${String(principal ?? boleta.numero).padStart(4, '0')}</p></div></div>`
 
+        const payBlock =
+          barVariant !== 'disponible' && !esCancelada
+            ? `<p class="boleta-ticket__footer-abono"><span class="boleta-ticket__amount-label">Abono</span> <span class="boleta-ticket__amount-value">$${Number(totalAb).toLocaleString('es-CO')}</span></p>
+               <p class="boleta-ticket__footer-saldo"><span class="boleta-ticket__amount-label">Saldo pendiente</span> <span class="boleta-ticket__amount-value">$${Number(saldo).toLocaleString('es-CO')}</span></p>`
+            : ''
+
+        const pillColors: Record<string, string> = {
+          pagada: '#15803d',
+          abonada: '#fb923c',
+          reservada: '#2563eb',
+          bloqueada: '#fde047',
+          cancelada: '#dc2626',
+          disponible: '#6ee7b7',
+        }
+        const pillColor = pillColors[barVariant] ?? '#6ee7b7'
+        const pillText = barVariant === 'bloqueada' || barVariant === 'abonada' || barVariant === 'disponible' ? '#111' : '#fff'
+        const vendedorTicket = resolveBoletaVendedorDisplay({ vendedor_info: boleta.vendedor_info })
+        const vendedorHtml = vendedorTicket
+          ? boletaVendedorFooterHtml(vendedorTicket.nombre, vendedorTicket.telefono)
+          : ''
+
         container.innerHTML = `
-          <div class="boleta-ticket boleta-ticket--oficial" style="${BOLETA_TICKET_STYLE}width:${BOLETA_WIDTH}px;height:${ticketHeight}px;">
-            <div style="${BOLETA_LEFT_STYLE}width:${BOLETA_LEFT_WIDTH}px;height:${ticketHeight}px;">
-              ${BOLETA_RULES_HTML}
-              ${estadoHTML}
-              <div style="display:flex;justify-content:center;width:100%;">
-                <img src="${qrSrc}" style="width:72px;height:72px;padding:3px;background:#fff;border:1px solid #111;" alt="QR" />
+          <div class="boleta-ticket boleta-ticket--oficial boleta-ticket--vertical" style="${BOLETA_TICKET_STYLE}width:${BOLETA_WIDTH}px;height:${ticketHeight}px;">
+            <div class="boleta-ticket__art" style="width:${BOLETA_WIDTH}px;height:${artHeight}px;overflow:hidden;flex-shrink:0;background:#0c2f36;">${artContent}</div>
+            <div class="boleta-ticket__footer" style="${BOLETA_FOOTER_STYLE}">
+              <div class="boleta-ticket__footer-row boleta-ticket__footer-row--top">
+                ${BOLETA_RULES_HTML}
+                ${bonoHtml}
+                ${
+                  payBlock
+                    ? `<div class="boleta-ticket__footer-amounts">${payBlock}</div>`
+                    : `<div class="boleta-ticket__footer-top-spacer" aria-hidden="true"></div>`
+                }
+                <span class="boleta-ticket__estado-pill" style="background:${pillColor};color:${pillText};">${barLabel}</span>
               </div>
-              ${(() => { const n = getNotaBoleta(boleta); return n ? `<p style="${BOLETA_BODY_TEXT};font-size:10px;font-weight:700;margin:2px 0 4px;">${n}</p>` : ''; })()}
-              ${numsHtml}
-              ${precioNum ? `<div style="${BOLETA_PRECIO_STYLE}">$${precioNum.toLocaleString('es-CO')}</div>` : ''}
-            </div>
-            <div style="flex-shrink:0;position:relative;overflow:hidden;height:${ticketHeight}px;width:${BOLETA_RIGHT_WIDTH}px;">
-              ${rightContent}
-              ${BOLETA_BONO_HTML(
-                principal ?? boleta.numero,
-                gift,
-                bonoCancelado,
-                ticketHeight,
-                esAbonada,
-                mapAbonosApiParaBono(abonosMap[boleta.id]),
-                fin?.total_pagado
-              )}
+              <div class="boleta-ticket__footer-row boleta-ticket__footer-row--bottom">
+                <div class="boleta-ticket__footer-cliente">
+                  ${esCancelada ? '<p style="margin:0;font-weight:700">Esta boleta no tiene validez</p>' : ''}
+                  ${esReservada && !tieneCliente ? '<p style="margin:0;font-weight:700">Boleta bloqueada momentáneamente</p>' : ''}
+                  ${showCliente ? `<p class="boleta-ticket__cliente-label">A nombre de:</p><p class="boleta-ticket__cliente-name" style="${BOLETA_CLIENTE_NOMBRE_STYLE}">${boleta.cliente_info?.nombre ?? '—'}</p><p class="boleta-ticket__cliente-id">${clienteSub}</p>${vendedorHtml}` : ''}
+                  ${(() => { const n = getNotaBoleta(boleta); return n ? `<p style="font-size:9px;font-weight:700;margin:4px 0 0;">${n}</p>` : ''; })()}
+                </div>
+                <div class="boleta-ticket__footer-qr">
+                  <img src="${qrSrc}" class="boleta-ticket__qr" alt="QR" />
+                </div>
+                <div class="boleta-ticket__footer-num">
+                  ${numsHtml}
+                  <p class="boleta-ticket__numeracion-legal">numeracion autorizada 0000 a 10000</p>
+                </div>
+              </div>
             </div>
           </div>
         `

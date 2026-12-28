@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import BoletaTicket from './BoletaTicket'
+import ResponsiveBoletaWrapper from './ResponsiveBoletaWrapper'
 
 interface BoletaPreviewProps {
   qrBaseUrl: string
@@ -40,6 +41,7 @@ export default function BoletaPreview({
 
       {/* Reutilizamos BoletaTicket para renderizar la preview como DISPONIBLE */}
       <div className="mb-4">
+        <ResponsiveBoletaWrapper>
         <BoletaTicket
           qrUrl={qrImageUrl}
           barcode={barcode}
@@ -49,6 +51,7 @@ export default function BoletaPreview({
           rifaNombre={diseñoTemplate ?? `Rifa ${rifaId}`}
           estado="DISPONIBLE"
         />
+        </ResponsiveBoletaWrapper>
       </div>
 
       {/* Información de configuración (opcional, igual que antes) */}

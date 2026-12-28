@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import BoletaTicket from '@/components/BoletaTicket'
+import ResponsiveBoletaWrapper from '@/components/ResponsiveBoletaWrapper'
 import { getStorageImageUrl } from '@/lib/storageImageUrl'
 
 type Props = {
@@ -166,6 +167,7 @@ export default function RifaPlantillaBoletaEditor({
               </button>
             </div>
             <div className="p-4 flex justify-center">
+              <ResponsiveBoletaWrapper>
               <BoletaTicket
                 qrUrl={qrPreview}
                 barcode={`R${rifaId.slice(0, 4)}-0001`}
@@ -175,6 +177,7 @@ export default function RifaPlantillaBoletaEditor({
                 rifaNombre={rifaTitulo}
                 estado="DISPONIBLE"
               />
+              </ResponsiveBoletaWrapper>
             </div>
           </div>
         </div>
