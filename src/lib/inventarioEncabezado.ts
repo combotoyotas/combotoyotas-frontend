@@ -7,7 +7,7 @@ export const PREFIJO_PREMIO_ANTICIPADO = 'PREMIO ANTICIPADO '
 /** Proyecto Combo Toyotas vigente (encabezado inventario / cuadrícula boletas). */
 export const CUERPO_PREMIO_MAYOR_COMBO =
   '13 DE FEBRERO: LAND CRUISER ESTACAS + LAND CRUISER PRADO DIESEL + XTZ 150 0KM + 10 MILLONES.'
-export const CUERPO_PREMIO_ANTICIPADO_COMBO = '16 DE ENERO : 10 MILLONES .'
+export const CUERPO_PREMIO_ANTICIPADO_COMBO = '16 DE ENERO : 20 MILLONES .'
 
 function esRifaComboToyotas(nombre: string): boolean {
   return /COMBOTOYOTAS|LAND CRUISER|SEGUNDO PROYECTO/i.test(nombre)
