@@ -834,9 +834,7 @@ export default function BoletaList({
         if (esPagada && !totalAb && precioNum) totalAb = precioNum
 
         const ciudadTicket = buildClienteInfoForTicket(boleta.cliente_info)
-        const ccCliente = (boleta.cliente_info?.identificacion ?? '').trim()
-        const ciudadCliente = (ciudadTicket?.direccion ?? '').trim() || '—'
-        const clienteSub = ccCliente ? `CC. ${ccCliente}` : ciudadCliente
+        const clienteSub = (ciudadTicket?.direccion ?? '').trim() || '—'
         const clienteTelHtml = boletaClienteTelHtml(
           ciudadTicket?.telefono ?? boleta.cliente_info?.telefono
         )

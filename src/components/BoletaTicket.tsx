@@ -41,6 +41,7 @@ interface BoletaTicketProps {
   precio?: number | null
   nota?: string | null
   hideQr?: boolean
+  /** @deprecated La boleta ya no muestra cédula; solo nombre, ciudad y teléfono. */
   hideIdentificacion?: boolean
   abonos?: AbonoBonoLine[] | null
   vendedorInfo?: VendedorInfo | null
@@ -64,7 +65,6 @@ export default function BoletaTicket(props: BoletaTicketProps) {
     precio,
     nota,
     hideQr = false,
-    hideIdentificacion = false,
     abonos = null,
     totalAbonado: totalAbonadoProp = null,
     vendedorInfo = null,
@@ -293,13 +293,9 @@ export default function BoletaTicket(props: BoletaTicketProps) {
               <>
                 <p className="boleta-ticket__cliente-label">A nombre de:</p>
                 <p className="boleta-ticket__cliente-name">{clienteInfo?.nombre ?? '—'}</p>
-                {!hideIdentificacion && clienteInfo?.identificacion ? (
-                  <p className="boleta-ticket__cliente-id">CC. {clienteInfo.identificacion}</p>
-                ) : (
-                  <p className="boleta-ticket__cliente-id">
-                    {(clienteInfo?.direccion ?? '').trim() || '—'}
-                  </p>
-                )}
+                <p className="boleta-ticket__cliente-id">
+                  {(clienteInfo?.direccion ?? '').trim() || '—'}
+                </p>
                 <p className="boleta-ticket__cliente-tel">
                   Tel. {clienteInfo?.telefono?.trim() || '—'}
                 </p>
