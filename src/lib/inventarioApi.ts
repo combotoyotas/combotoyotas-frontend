@@ -9,6 +9,8 @@ export interface InventarioVendedorResumen {
   rol: string
   activo: boolean
   max_boletas_inventario: number | null
+  /** Solo en respuesta a SUPER_ADMIN (inventario). */
+  intercambios_sin_limite?: boolean
   asignadas_total: number
   asignadas_libres: number
   asignadas_bloqueadas: number
@@ -338,6 +340,21 @@ class InventarioApi {
       headers: this.getAuthHeaders(),
       body: JSON.stringify({ activo, forzar }),
     })
+    return this.handle(res)
+  }
+
+  async actualizarCupoIntercambiosEnvio(
+    vendedorId: string,
+    activo: boolean
+  ): Promise<{ id: string; nombre: string; intercambios_sin_limite: boolean }> {
+    const res = await this.fetchWithTimeout(
+      `${BASE}/vendedor/${vendedorId}/cupo-intercambios-envio`,
+      {
+        method: 'PATCH',
+        headers: this.getAuthHeaders(),
+        body: JSON.stringify({ activo }),
+      }
+    )
     return this.handle(res)
   }
 

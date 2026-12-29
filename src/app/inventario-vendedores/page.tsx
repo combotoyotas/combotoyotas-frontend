@@ -138,6 +138,7 @@ export default function InventarioVendedoresPage() {
   const [resumenAsignacion, setResumenAsignacion] = useState<AsignacionResumenData | null>(null)
   const [topeDraft, setTopeDraft] = useState<Record<string, string>>({})
   const [guardandoTope, setGuardandoTope] = useState<string | null>(null)
+  const [guardandoCupoEnvio, setGuardandoCupoEnvio] = useState<string | null>(null)
   const [descargandoPdf, setDescargandoPdf] = useState<string | null>(null)
 
   const puedeGestionar = (user?.rol || '').toUpperCase() === 'SUPER_ADMIN'
@@ -573,6 +574,27 @@ export default function InventarioVendedoresPage() {
       confirmText: `Quitar${previewQuitar ? ` (${liberables.length})` : ''}`,
       onConfirm: () => ejecutarQuitarNumeros(null, lista),
     })
+  }
+
+  const toggleCupoIntercambiosEnvio = async (
+    v: InventarioVendedorResumen,
+    activo: boolean
+  ) => {
+    setGuardandoCupoEnvio(v.id)
+    setError('')
+    try {
+      await inventarioApi.actualizarCupoIntercambiosEnvio(v.id, activo)
+      setAviso(
+        activo
+          ? `Excepción de cupo de envío activada para ${v.nombre}.`
+          : `Cupo estándar (5) restaurado para ${v.nombre}.`
+      )
+      await cargarResumen()
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'No se pudo actualizar el cupo')
+    } finally {
+      setGuardandoCupoEnvio(null)
+    }
   }
 
   const guardarTopeVendedor = async (v: InventarioVendedorResumen) => {
@@ -1205,6 +1227,14 @@ export default function InventarioVendedoresPage() {
               <p className="text-xs text-slate-500 mb-3">
                 Un vendedor recién creado aparece aquí con 0 boletas hasta que le asignes stock.
               </p>
+              {puedeGestionar && (
+                <p className="text-xs text-slate-600 mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                  <strong className="text-slate-800">Cupo envío intercambios (solo uso interno):</strong>{' '}
+                  por defecto cada vendedor tiene tope de 5 solicitudes enviadas y aceptadas en el
+                  proyecto activo (sin reiniciar historial). Puedes marcar excepción por vendedor; no
+                  se muestra en la app del vendedor.
+                </p>
+              )}
               {resumen.boletas_sin_vendedor > 0 && (
                 <p className="text-xs text-slate-500 mb-2">
                   Hay {resumen.boletas_sin_vendedor} boleta(s) con venta pero sin vendedor
@@ -1220,6 +1250,7 @@ export default function InventarioVendedoresPage() {
                         'Vendedor',
                         'Estado',
                         'Tope máx.',
+                        'Cupo envío',
                         'Asignadas',
                         'Libres',
                         'Bloqueadas',
@@ -1240,7 +1271,7 @@ export default function InventarioVendedoresPage() {
                   <tbody>
                     {soloVendedores.length === 0 && (
                       <tr>
-                        <td colSpan={10} className="px-3 py-6 text-center text-slate-400">
+                        <td colSpan={11} className="px-3 py-6 text-center text-slate-400">
                           No hay vendedores registrados. Créalos en Equipo.
                         </td>
                       </tr>
@@ -1293,6 +1324,33 @@ export default function InventarioVendedoresPage() {
                             <span className="tabular-nums text-slate-600">
                               {v.max_boletas_inventario ?? '—'}
                             </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          {puedeGestionar ? (
+                            <label
+                              className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                              title="Excepción: sin tope de 5 envíos aceptados en intercambios (solo superadmin)."
+                            >
+                              <input
+                                type="checkbox"
+                                className="rounded border-slate-300"
+                                checked={Boolean(v.intercambios_sin_limite)}
+                                disabled={guardandoCupoEnvio === v.id}
+                                onChange={(e) =>
+                                  toggleCupoIntercambiosEnvio(v, e.target.checked)
+                                }
+                              />
+                              <span className="text-[10px] uppercase tracking-wide text-slate-500">
+                                {guardandoCupoEnvio === v.id
+                                  ? '…'
+                                  : v.intercambios_sin_limite
+                                    ? 'Exento'
+                                    : 'Estándar'}
+                              </span>
+                            </label>
+                          ) : (
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td className="px-3 py-2.5 tabular-nums text-slate-600">
