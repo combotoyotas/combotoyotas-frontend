@@ -100,7 +100,12 @@ export default function ClienteSearch({
 
     const nombre = clienteNuevo.nombre.trim()
     const identificacion = (clienteNuevo.identificacion ?? '').trim()
-    const termino = identificacion.length >= 5 ? identificacion : nombre
+    const telDigits = clienteNuevo.telefono.replace(/\D/g, '')
+    const idDigits = identificacion.replace(/\D/g, '')
+    const identPareceTelefono =
+      idDigits.length >= 7 && telDigits.length >= 7 && idDigits === telDigits
+    const termino =
+      identificacion.length >= 5 && !identPareceTelefono ? identificacion : nombre
 
     if (similaresOcultos || termino.length < 3) {
       setSimilares([])
@@ -128,6 +133,7 @@ export default function ClienteSearch({
     modo,
     clienteNuevo.nombre,
     clienteNuevo.identificacion,
+    clienteNuevo.telefono,
     similaresOcultos,
     rifaId
   ])
@@ -216,15 +222,6 @@ export default function ClienteSearch({
       }
 
       const nombreForm = clienteNuevo.nombre.trim()
-      if (
-        nombreForm &&
-        nuevoCliente.nombre.trim().toLowerCase() !== nombreForm.toLowerCase()
-      ) {
-        setError(
-          `Se reutilizó otra ficha (“${nuevoCliente.nombre}”). Si es un cliente nuevo, usa cédula distinta o contacta soporte.`
-        )
-        return
-      }
 
       onClienteSelected({
         ...nuevoCliente,
